@@ -1,0 +1,153 @@
+import { deleteCommand } from './station-delete-policy.js';
+import type { SqlExecutor } from './database.service.js';
+import { validatedSettings, ticketSaleSettings } from './ticket-sale-settings.js';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { DatabaseService } from './database.service.js';
+import { CloudCatalogService } from './cloud-catalog.service.js';
+import { config, fail, header, object, sha, text } from './admin-http.js';
+import type { AdminRequest } from './admin-http.js';
+import { audit, session } from './admin-session.js';
+import { requireBusiness } from './admin-business-policy.js';
+import type { Route, Station, Trip } from './catalog.service.js';
+import { scheduleObject } from './catalog-schedule.js';
+
+@Injectable()
+export class AdminCatalogService {
+  constructor(private readonly db: DatabaseService, private readonly catalog: CloudCatalogService) {}
+
+  async overview(req: AdminRequest) {
+    requireBusiness((await session(this.db, req)).principal, ['admin.catalog']);
+    const result = await this.catalog.overview();
+    await session(this.db, req);
+    return result;
+  }
+
+  async saveSaleSettings(req: AdminRequest, input: unknown) {
+    const principal = (await session(this.db, req, true)).principal;
+    requireBusiness(principal, ['admin.catalog']);
+    const requested = validatedSettings(input);
+    return this.catalog.snapshot(async (tx, appid) => {
+      const actor = (await session(tx, req, true, true, true)).principal;
+      requireBusiness(actor, ['admin.catalog']);
+      const before = ticketSaleSettings();
+      if (requested.version !== before.version) {
+        throw new ConflictException('规则已更新，请重新载入后修改');
+      }
+      const after = { ...requested, version: before.version + 1 };
+      const params = [appid, 'sale-settings', 'platform', JSON.stringify(after)];
+      await tx.query(
+        `INSERT INTO cloud_catalog_items(appid,kind,id,body) VALUES($1,$2,$3,$4)
+         ON DUPLICATE KEY UPDATE body=$4`, params,
+      );
+      await tx.query(
+        `INSERT INTO cloud_catalog_audit(appid,actor_id,kind,item_id,before_json,after_json)
+         VALUES($1,$2,$3,$4,$5,$6)`,
+        [appid, actor.staff!.staffId, 'sale-settings', 'platform', JSON.stringify(before), JSON.stringify(after)],
+      );
+      return after;
+    });
+  }
+
+  async impact(req: AdminRequest, id: string, version: unknown) {
+    requireBusiness((await session(this.db, req)).principal, ['admin.catalog']);
+    return this.catalog.impact(id, version);
+  }
+
+  async schedulePreview(req: AdminRequest, input: unknown) {
+    requireBusiness((await session(this.db, req, true)).principal, ['admin.catalog']);
+    const result = await this.catalog.schedulePreview(input);
+    await session(this.db, req);
+    return result;
+  }
+
+  async schedulePublish(req: AdminRequest, input: unknown) {
+    const data = scheduleObject(input);
+    const key = header(req, 'idempotency-key');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(key) || data.requestKey !== key) fail(400, 'INVALID_REQUEST');
+    const p = (await session(this.db, req, true, true)).principal;
+    requireBusiness(p, ['admin.catalog']);
+    const reason = text(data.reason, 1, 200);
+    return this.catalog.schedulePublish(input, p.staff!.staffId, {
+      before: async tx => {
+        requireBusiness((await session(tx, req, true, true, true)).principal, ['admin.catalog']);
+      },
+      after: async (tx, result) => {
+        await audit(tx, p, 'catalog.schedule.publish', result.batchId, reason, 0, 1);
+      },
+    });
+  }
+
+  async scheduleResult(req: AdminRequest, key: string) {
+    const p = (await session(this.db, req)).principal;
+    requireBusiness(p, ['admin.catalog']);
+    return this.catalog.scheduleResult(p.staff!.staffId, key);
+  }
+
+  async save(req: AdminRequest, kind: string, id: string | undefined, input: unknown) {
+    const data = object(input, ['item', 'reason']);
+    const reason = text(data.reason, 1, 200);
+    const { actor, hooks } = await this.operation(req, 'catalog.' + kind, id, data, reason, 201);
+    return this.catalog.save(kind, id, data.item, actor, hooks);
+  }
+
+  async deleteStation(req: AdminRequest, id: string, input: unknown) {
+    const data = deleteCommand(input);
+    const { actor, hooks } = await this.operation(req, 'catalog.stations.delete', id, data, data.reason, 200);
+    return this.catalog.deleteStation(id, data.version, actor, hooks);
+  }
+
+  async deleteRoute(req: AdminRequest, id: string, input: unknown) {
+    const data = deleteCommand(input);
+    const { actor, hooks } = await this.operation(req, 'catalog.routes.delete', id, data, data.reason, 200);
+    return this.catalog.deleteRoute(id, data.version, actor, hooks);
+  }
+
+  private async operation(req: AdminRequest, action: string, id: string | undefined,
+    data: object, reason: string, status: number) {
+    const key = header(req, 'idempotency-key');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) fail(400, 'INVALID_REQUEST');
+    const p = (await session(this.db, req, true, true)).principal;
+    requireBusiness(p, ['admin.catalog']);
+    const c = config();
+    const target = id || 'new';
+    const values = [c.environment, c.appid, p.staff!.staffId, action, target, key];
+    const digest = sha(JSON.stringify(data));
+    return { actor: p.staff!.staffId, hooks: {
+      before: async (tx: SqlExecutor) => {
+        const current = (await session(tx, req, true, true, true)).principal;
+        requireBusiness(current, ['admin.catalog']);
+        const prior = (await tx.query<{ payload_hash: string; result: Station | Route | Trip }>(
+          `SELECT payload_hash,result FROM admin_operation_results WHERE environment=$1 AND appid=$2
+           AND canonical_actor_id=$3 AND action=$4 AND target_id=$5 AND request_key=$6 FOR UPDATE`, values,
+        )).rows[0];
+        if (prior && prior.payload_hash !== digest) fail(409, 'IDEMPOTENCY_MISMATCH');
+        return prior?.result;
+      },
+      after: async (tx: SqlExecutor, item: Station | Route | Trip) => {
+        await audit(tx, p, action, item.id, reason, item.version - 1, item.version);
+        await tx.query(
+          `INSERT INTO admin_operation_results(environment,appid,canonical_actor_id,action,target_id,request_key,
+           operation_id,payload_hash,state,response_code,result,created_at_ms,updated_at_ms)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,'SUCCEEDED',$11,$9,$10,$10)`,
+          [...values, randomUUID(), digest, JSON.stringify(item), Date.now(), status],
+        );
+      },
+    } };
+  }
+
+  async result(req: AdminRequest, key: string, kind: string, target: string, operation = 'save') {
+    if (!['routes', 'stations', 'trips'].includes(kind) ||
+      !(operation === 'save' || (operation === 'delete' && ['stations', 'routes'].includes(kind)))) fail(400, 'INVALID_REQUEST');
+    const p = (await session(this.db, req)).principal;
+    requireBusiness(p, ['admin.catalog']);
+    const c = config();
+    const row = (await this.db.query<{ result: unknown }>(
+      `SELECT result FROM admin_operation_results WHERE environment=$1 AND appid=$2 AND canonical_actor_id=$3
+       AND action=$4 AND target_id=$5 AND request_key=$6`,
+      [c.environment, c.appid, p.staff!.staffId, 'catalog.' + kind + (operation === 'delete' ? '.delete' : ''), target, key],
+    )).rows[0];
+    if (!row) fail(404, 'RESOURCE_NOT_FOUND');
+    return row;
+  }
+}

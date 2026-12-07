@@ -1,0 +1,39 @@
+{
+  "name": "longao-travel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "龙奥旅游出行项目",
+  "workspaces": [
+    "apps/api",
+    "apps/miniprogram"
+  ],
+  "engines": {
+    "node": ">=24.15.0 <25",
+    "npm": ">=11"
+  },
+  "packageManager": "npm@11.16.0",
+  "scripts": {
+    "dev:roles": "npm run build --workspace=@longao/api && node scripts/dev-roles.mjs",
+    "test:roles": "npm run build --workspace=@longao/api && npm run build:mini && node --test tests/roles.test.mjs tests/mini-auth.test.mjs",
+    "test:catalog": "npm run build --workspace=@longao/api && npm run build:mini && node --test tests/catalog.test.mjs tests/mini-catalog.test.mjs tests/roles.test.mjs tests/mini-auth.test.mjs tests/api-smoke.test.mjs",
+    "test:travellers": "npm run build --workspace=@longao/api && npm run build:mini && node --test tests/travellers.test.mjs tests/bus-orders.test.mjs tests/mini-travellers.test.mjs",
+    "dev:api": "npm run dev --workspace=@longao/api",
+    "build:mini": "npm run build --workspace=@longao/miniprogram",
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "npm run build --workspace=@longao/api && node --test tests/api-smoke.test.mjs",
+    "package:cloud": "node scripts/package-cloudrun.mjs",
+    "check:wechat-subscriptions": "node scripts/check-wechat-subscriptions.mjs",
+    "db:up": "docker compose --env-file infra/.env -f infra/compose.yaml up -d",
+    "db:down": "docker compose --env-file infra/.env -f infra/compose.yaml down",
+    "db:init:auth": "node scripts/init-auth-db.mjs",
+    "db:init:catalog": "node scripts/init-catalog-db.mjs",
+    "db:init:bus-orders": "node scripts/init-bus-orders-db.mjs",
+    "db:init:travellers": "node scripts/init-travellers-db.mjs",
+    "test:auth-db": "npm run build --workspace=@longao/api && node --test tests/integration/auth-mysql.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.0"
+  }
+}
