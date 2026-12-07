@@ -1,0 +1,119 @@
+/* Shared business controls. State and permissions remain in page logic. */
+.notice, .demo-banner {
+  margin: 24rpx 0;
+  padding: 20rpx 24rpx;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: var(--type-note, 26rpx);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.field, .field-value, .picker-value {
+  margin: 12rpx 0;
+
+  padding: 18rpx 0;
+
+  border: 0;
+
+  border-radius: 0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--type-body, 28rpx);
+  line-height: 1.6;
+  border-bottom: 1rpx solid var(--border-line);
+}
+input.field, .panel input, .card input {
+  box-sizing: border-box;
+
+  height: 88rpx;
+
+  min-height: 88rpx;
+}
+textarea.field, .panel textarea, .card textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 192rpx;
+}
+.field-label, .form-label {
+  margin: 28rpx 0 16rpx;
+  color: var(--text-primary);
+  font-size: var(--type-body, 28rpx);
+  font-weight: 500;
+}
+.row {
+  padding: 28rpx 0;
+  border-bottom: 1rpx solid var(--border-line);
+  overflow-wrap: anywhere;
+}
+.row:last-child {
+  border-bottom: none;
+}
+.state {
+  display: inline-block;
+  margin: 20rpx 0;
+  color: var(--brand-primary);
+  font-size: var(--type-body, 28rpx);
+  font-weight: 600;
+}
+.mono, .small, .ticket-id {
+  color: var(--text-secondary);
+  font-size: var(--type-note, 26rpx);
+  overflow-wrap: anywhere;
+}
+.panel > button:last-child, .card > button:last-child {
+  margin-bottom: 0;
+}
+.access-screen > button, .access-page > button {
+  margin-bottom: 28rpx;
+}
+.ticket, .station, .choice, .passenger-choice {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+
+  min-height: 88rpx;
+
+  padding: 20rpx 12rpx;
+
+  margin: 0;
+
+  border: 0;
+
+  border-radius: 0;
+  font-size: var(--type-body, 28rpx);
+  overflow-wrap: anywhere;
+  border-bottom: 1rpx solid var(--border-line);
+}
+.ticket checkbox, .station radio, .choice radio {
+  flex-shrink: 0;
+}
+.option-selected {
+  border: 1rpx solid var(--brand-primary);
+  background: var(--bg-surface-low);
+}
+.panel .record, .card .card {
+  padding: 24rpx 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1rpx solid var(--border-line);
+  border-radius: 0;
+  background: var(--bg-surface);
+}
+.panel .record:last-child, .card .card:last-child {
+  border-bottom: 0;
+}
+.action-dock {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  padding: 20rpx 0 calc(20rpx + env(safe-area-inset-bottom));
+  margin-top: 24rpx;
+  border-top: 1rpx solid var(--border-line);
+  background: var(--bg-surface);
+}
+.action-dock .primary-button {
+  min-height: 96rpx;
+  margin: 0;
+}

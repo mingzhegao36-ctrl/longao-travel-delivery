@@ -1,0 +1,3 @@
+@import "../../styles/access.wxss";
+
+@import "../../styles/customer-flat.wxss";

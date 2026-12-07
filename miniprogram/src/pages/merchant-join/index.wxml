@@ -1,0 +1,26 @@
+<view class="customer-page ui-page">
+  <view wx:if="{{!local}}" class="service-empty ui-state-card">服务暂未开放</view>
+  <block wx:else>
+    <view wx:if="{{loading}}" class="service-empty ui-state-card">正在加载</view>
+    <button wx:elif="{{needsLogin}}" class="service-action btn-primary" bindtap="login">
+      登录并查看
+    </button>
+    <view wx:elif="{{error}}" class="service-error ui-state-card">
+      {{error}}
+      <button bindtap="load" class="btn-primary">
+        重试
+      </button>
+    </view>
+    <block wx:else>
+      <view wx:if="{{!rows.length}}" class="service-empty ui-state-card">暂无申请</view>
+      <view wx:for="{{rows}}" wx:key="id" class="service-record">
+        <view class="record-title">{{item.title}}</view>
+        <view wx:if="{{item.detail}}" class="record-detail">{{item.detail}}</view>
+        <view class="record-status">{{item.status}}</view>
+      </view>
+      <button class="service-action btn-primary" bindtap="handle">
+        申请入驻
+      </button>
+    </block>
+  </block>
+</view>

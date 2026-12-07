@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "选择站点",
+  "usingComponents": {
+    "privacy-popup": "/components/privacy-popup/index"
+  }
+}

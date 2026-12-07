@@ -1,0 +1,76 @@
+<view class="access-page {{profile.role === 'DRIVER' ? 'driver-work' : ''}} ui-page">
+  <view wx:if="{{loading}}" class="empty-box ui-state-card">
+    <view class="loading-dot">
+    </view>
+    正在加载工作台…
+  </view>
+  <view wx:elif="{{needsLogin}}" class="panel">
+    <view class="access-title">请先登录</view>
+    <button class="primary-button btn-primary" bindtap="login">
+      前往登录
+    </button>
+  </view>
+  <view wx:elif="{{error}}" class="error-box ui-state-card">
+    {{error}}
+    <button class="soft-button btn-primary" bindtap="load">
+      重新加载
+    </button>
+  </view>
+  <block wx:elif="{{profile}}">
+    <view class="work-hero">
+      <view wx:if="{{profile.role === 'DRIVER'}}" class="work-title">{{profile.nickname || profile.name}}</view>
+      <view wx:if="{{profile.role !== 'DRIVER'}}" class="access-subtitle">{{profile.name}}</view>
+      <view class="scope-label">{{profile.scope}}</view>
+    </view>
+    <view wx:if="{{notice}}" class="error-box ui-state-card">{{notice}}</view>
+    <view class="stat-row">
+      <view class="stat" wx:for="{{stats}}" wx:key="label">
+        <view class="stat-value">{{item.value}}</view>
+        <view class="stat-label">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="section-heading">工作入口</view>
+    <view class="module-grid">
+      <view
+        wx:for="{{modules}}"
+        wx:key="key"
+        class="module-card {{item.available ? '' : 'locked'}}"
+        hover-class="tap-feedback"
+        aria-label="{{item.title}}，{{item.available ? item.subtitle : '未获授权'}}"
+        data-key="{{item.key}}"
+        bindtap="openModule"
+        role="button"
+      >
+        <view class="module-symbol">{{item.symbol}}</view>
+        <view class="module-title">{{item.title}}</view>
+        <text wx:if="{{!item.available}}" class="module-lock">未获授权</text>
+        <text class="module-arrow">›</text>
+      </view>
+    </view>
+    <view class="section-heading">{{profile.demo ? '示例动态' : '最近动态'}}</view>
+    <view
+      wx:for="{{recent}}"
+      wx:key="id"
+      class="record"
+      hover-class="tap-feedback"
+      data-module="{{item.module}}"
+      data-id="{{item.id}}"
+      bindtap="openRecord"
+      role="button"
+    >
+      <view class="record-title">
+        {{item.title}}
+        <text class="chevron">›</text>
+      </view>
+      <view class="record-subtitle">{{item.subtitle}}</view>
+      <view class="status-badge">{{item.status}}</view>
+    </view>
+    <view wx:if="{{!recent.length}}" class="panel empty-box ui-state-card">暂无记录</view>
+    <button class="soft-button btn-secondary" bindtap="profile">
+      账号与身份管理
+    </button>
+  </block>
+  <button class="text-button btn-secondary" bindtap="home">
+    返回出行首页
+  </button>
+</view>

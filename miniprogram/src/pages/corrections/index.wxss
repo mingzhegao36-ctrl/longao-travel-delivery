@@ -1,0 +1,8 @@
+@import "../../styles/access.wxss";
+.record  {
+  padding: 24rpx;
+  margin-top: 16rpx;
+  background: var(--bg-canvas);
+}
+
+@import "../../styles/customer-flat.wxss";

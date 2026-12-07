@@ -1,0 +1,82 @@
+@import "../../styles/travellers.wxss";
+
+
+.traveller-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+
+  margin-bottom: 0;
+  font-size: 28rpx;
+  font-weight: 600;
+  padding: 12rpx 28rpx;
+  background: var(--bg-surface);
+  border-bottom: 1rpx solid var(--border-line);
+}
+.traveller-list-page .traveller-toolbar .refresh-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 64rpx;
+  margin: 0;
+  padding: 10rpx 12rpx;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  box-shadow: none;
+  color: var(--brand-primary);
+  font-size: 25rpx;
+  line-height: 1.6;
+}
+.traveller-list-page .person-row {
+  padding: 22rpx 24rpx;
+  margin-bottom: 20rpx;
+}
+.traveller-list-page .person-document {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+}
+.traveller-list-page .person-badge {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+}
+.traveller-list-page .person-actions {
+  gap: 12rpx;
+  margin-top: 16rpx;
+  padding-top: 12rpx;
+  border-top: 1rpx solid var(--border-line);
+}
+.traveller-list-page .edit-link, .traveller-list-page .delete-link {
+  padding: 8rpx 16rpx;
+  min-height: 60rpx;
+  border: 0;
+  background: transparent;
+  font-size: 24rpx;
+}
+
+.traveller-list-page .person-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+.traveller-list-page .person-status-row .person-badge,
+.traveller-list-page .person-status-row .verify-link {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 56rpx;
+  min-height: 56rpx;
+  margin: 0;
+  padding: 0 16rpx;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-size: 22rpx;
+  line-height: 1.5;
+  font-weight: 400;
+}

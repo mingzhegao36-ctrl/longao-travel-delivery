@@ -1,0 +1,46 @@
+<view class="access-screen ui-page ticket-page">
+  <view
+    wx:if="{{result && result.tickets.length && result.dataMode === 'mysql-tickets' && result.message}}"
+    class="notice"
+  >
+    {{result.message}}
+  </view>
+  <view wx:elif="{{result && result.tickets.length && result.dataMode !== 'mysql-tickets'}}" class="notice">本地模拟票券 · 不用于实际乘车，仅可本地模拟核销</view>
+  <view wx:if="{{error}}" class="error-box ui-state-card">{{error}}</view>
+  <button wx:if="{{needsLogin}}" bindtap="login" class="primary-button btn-primary">
+    登录后查看
+  </button>
+  <view wx:if="{{result}}" class="panel">
+    <view class="panel-title">{{result.routeName}}</view>
+    <view wx:if="{{result.routeName !== result.fromName + '→' + result.toName}}">{{result.fromName}} → {{result.toName}}</view>
+    <view class="small-note">{{departure}}（北京时间）</view>
+    <view wx:if="{{!result.tickets.length}}" class="notice">{{result.message}}</view>
+    <picker wx:if="{{labels.length}}" range="{{labels}}" value="{{index}}" bindchange="pick">
+      <view class="passenger">
+        {{labels[index]}} ▾
+        <view class="small-note">共 {{labels.length}} 张</view>
+      </view>
+    </picker>
+    <block wx:if="{{selected}}">
+      <view wx:if="{{selected.qr}}" class="ticket-state">有效乘车码</view>
+      <view wx:elif="{{selected.state === 'CHECKED_IN'}}" class="ticket-state checked">已核销</view>
+      <view class="price">¥{{amount}}</view>
+      <canvas wx:if="{{selected.qr}}" class="code" canvas-id="ticketCode" style="width:{{canvasSize}}px;height:{{canvasSize}}px" />
+      <view wx:elif="{{selected.state === 'SUSPENDED'}}" class="error-box ui-state-card">班次已停运，请查看停运退款进度。检票记录保留。</view>
+      <view wx:elif="{{selected.state === 'CHECKED_IN'}}" class="notice">不可重复使用</view>
+      <view wx:elif="{{selected.state === 'REFUNDED'}}" class="notice">已退票，凭证失效</view>
+      <view wx:elif="{{selected.state === 'REFUND_PENDING'}}" class="notice">退票申请处理中，暂停核销</view>
+      <view wx:elif="{{selected.state === 'CARE_PENDING'}}" class="notice">售后处理中，请查看处理进度</view>
+      <view wx:elif="{{selected.state === 'CORRECTION_PENDING'}}" class="notice">资料纠错中，暂停检票</view>
+      <view wx:elif="{{result.dataMode === 'mysql-tickets'}}" class="notice">票券已登记，扫码核销尚未开放。</view>
+      <view wx:else class="error-box ui-state-card">票券当前不可展示，请核对订单状态。</view>
+      <view class="small-note ticket-id">票号：{{selected.id}}</view>
+    </block>
+  </view>
+  <button wx:if="{{missingOrder}}" bindtap="orders" class="primary-button btn-primary">
+    查看订单
+  </button>
+  <button wx:elif="{{!needsLogin}}" bindtap="load" disabled="{{loading}}" class="soft-button btn-secondary">
+    {{loading ? '正在核对票券…' : '刷新票券状态'}}
+  </button>
+</view>

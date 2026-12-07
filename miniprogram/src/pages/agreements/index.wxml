@@ -1,0 +1,8 @@
+<view class="customer-page ui-page">
+  <view class="customer-list">
+    <button wx:for="{{agreements}}" wx:key="key" class="customer-row" data-key="{{item.key}}" bindtap="open">
+      <text>{{item.title}}</text>
+      <text class="row-arrow">›</text>
+    </button>
+  </view>
+</view>

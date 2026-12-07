@@ -1,0 +1,103 @@
+<view class="access-page ui-page">
+  <button wx:if="{{needsLogin}}" bindtap="login" class="btn-secondary">
+    登录
+  </button>
+  <view wx:if="{{error}}" class="error-box ui-state-card">{{error}}</view>
+  <button bindtap="load" disabled="{{busy || loading}}" class="btn-secondary">
+    刷新处理记录
+  </button>
+  <view wx:if="{{loading}}">正在加载…</view>
+  <block wx:if="{{ready && board}}">
+    <view class="panel small-note">{{board.notice}}</view>
+    <view wx:if="{{board.canPropose && board.candidates.length}}" class="panel">
+      <view class="panel-title">提出处理方案</view>
+      <picker
+        range="{{board.candidates}}"
+        range-key="label"
+        value="{{index}}"
+        data-field="index"
+        bindchange="select"
+        disabled="{{busy || hasPending}}"
+      >
+        <view>{{board.candidates[index].label}}</view>
+      </picker>
+      <picker range="{{modes}}" value="{{modeIndex}}" data-field="modeIndex" bindchange="select" disabled="{{busy || hasPending}}">
+        <view>{{modes[modeIndex]}}</view>
+      </picker>
+      <input
+        type="digit"
+        value="{{amount}}"
+        data-field="amount"
+        bindinput="field"
+        placeholder="拟退票款（元）"
+        disabled="{{busy || hasPending || modeIndex === 1}}"
+      />
+      <textarea
+        value="{{reason}}"
+        data-field="reason"
+        bindinput="field"
+        placeholder="向乘客说明处理方案"
+        maxlength="300"
+        disabled="{{busy || hasPending}}"
+      />
+      <textarea
+        value="{{evidence}}"
+        data-field="evidence"
+        bindinput="field"
+        placeholder="异常与协商依据摘要，勿填写完整证件资料"
+        maxlength="600"
+        disabled="{{busy || hasPending}}"
+      />
+      <button bindtap="propose" disabled="{{busy || hasPending}}" class="btn-secondary">
+        保存方案，等待本人确认
+      </button>
+    </view>
+    <view wx:if="{{board.canPropose && !board.candidates.length}}" class="panel">暂无可提出方案的订单。须先登记关联运行异常，上车站已发车，原售后及资金核对结束。</view>
+    <button wx:if="{{hasPending}}" bindtap="propose" disabled="{{busy}}" class="btn-secondary">
+      重试原方案
+    </button>
+    <view wx:for="{{rows}}" wx:key="id" class="panel">
+      <view class="panel-title">{{item.label}}</view>
+      <view>{{item.modeLabel}}</view>
+      <view>拟退票款 ¥{{item.amount}}</view>
+      <view>{{item.reason}}</view>
+      <view class="small-note">{{item.time}}</view>
+      <view wx:if="{{item.lastError}}" class="error-box ui-state-card">{{item.lastError}}</view>
+      <block wx:if="{{board.canDecide && item.state === 'PROPOSED'}}">
+        <button bindtap="act" data-id="{{item.id}}" data-action="accept" disabled="{{busy}}" class="btn-secondary">
+          本人确认接受方案及退款金额
+        </button>
+        <button bindtap="act" data-id="{{item.id}}" data-action="reject" disabled="{{busy}}" class="btn-secondary">
+          拒绝此方案
+        </button>
+      </block>
+      <button
+        wx:if="{{board.canExecute && item.state === 'ACCEPTED'}}"
+        bindtap="act"
+        data-id="{{item.id}}"
+        data-action="execute"
+        disabled="{{busy}}"
+        class="btn-secondary"
+      >
+        执行原路退款
+      </button>
+      <button
+        wx:if="{{board.canExecute && item.localSimulation && item.state === 'PROCESSING'}}"
+        bindtap="act"
+        data-id="{{item.id}}"
+        data-action="simulate-success"
+        disabled="{{busy}}"
+        class="btn-secondary"
+      >
+        模拟退款到账（无真实资金）
+      </button>
+      <button bindtap="act" data-id="{{item.id}}" data-action="recover" disabled="{{busy}}" class="btn-secondary">
+        核对原处理结果
+      </button>
+      <button wx:if="{{board.canDecide}}" bindtap="order" data-id="{{item.orderId}}" class="btn-secondary">
+        查看原订单及票券
+      </button>
+    </view>
+    <view wx:if="{{!rows.length}}" class="panel">暂无异常售后方案</view>
+  </block>
+</view>

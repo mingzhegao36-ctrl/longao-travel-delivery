@@ -1,0 +1,9 @@
+<view class="customer-page ui-page">
+  <view class="phone-card">
+    <view class="phone-title">绑定手机号</view>
+    <view class="phone-number">{{hasBoundPhone ? (phoneMasked || '已绑定手机号') : '未绑定手机号'}}</view>
+    <view class="phone-note">绑定后，填写订单联系人时可直接填入，免重复授权。也可继续手动填写。</view>
+    <phone-fill replace="{{true}}" label="{{hasBoundPhone ? '更换微信手机号' : '绑定微信手机号'}}" bind:profile="profile" bind:filled="bindPhone" />
+  </view>
+</view>
+<privacy-popup />

@@ -1,0 +1,89 @@
+page {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+.service-page {
+  min-height: 100vh;
+
+  background: var(--bg-canvas);
+}
+.message-categories {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  min-height: 180rpx;
+  padding: 22rpx 30rpx;
+
+  border-radius: 0;
+  background: var(--bg-surface);
+  border-bottom: 1rpx solid var(--border-line);
+}
+.category-art {
+  position: relative;
+  width: 116rpx;
+  height: 112rpx;
+  overflow: hidden;
+}
+.source-image {
+  position: absolute;
+  width: 750rpx;
+  height: 1406.7rpx;
+  max-width: none;
+}
+.category-art .source-image {
+  top: -183rpx;
+}
+.category-car .source-image {
+  left: -72rpx;
+}
+.category-bus .source-image {
+  left: -323rpx;
+}
+.category-plane .source-image {
+  left: -578rpx;
+}
+.service-empty {
+  text-align: center;
+  padding: 72rpx 30rpx 48rpx;
+}
+.empty-art {
+  position: relative;
+  width: 350rpx;
+  height: 350rpx;
+  margin: 0 auto 24rpx;
+  overflow: hidden;
+}
+.empty-art .source-image {
+  left: -201rpx;
+  top: -401rpx;
+}
+.state-title {
+  font-size: var(--type-title, 30rpx);
+  font-weight: 600;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.state-description {
+  margin: 16rpx auto 0;
+  max-width: 480rpx;
+  color: var(--text-muted);
+  font-size: var(--type-note, 26rpx);
+  line-height: 1.85;
+}
+.state-note {
+  margin: 28rpx 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-note, 26rpx);
+  line-height: 1.7;
+}
+.state-action {
+  display: inline-block;
+  min-height: 84rpx;
+  margin: 30rpx auto 0;
+  padding: 20rpx 32rpx;
+  font-size: var(--type-note, 26rpx);
+  line-height: 1.6;
+  color: var(--brand-primary);
+  background: var(--bg-surface-low);
+  border-radius: 16rpx;
+}

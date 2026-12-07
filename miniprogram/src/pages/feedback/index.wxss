@@ -1,0 +1,15 @@
+@import "../../styles/customer-list.wxss";
+
+
+.support-reply {
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid var(--border-line);
+}
+.service-record input, .service-record textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 20rpx 0;
+  padding: 20rpx;
+  background: var(--bg-surface-low);
+  border-radius: 12rpx;
+}

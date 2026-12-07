@@ -1,0 +1,42 @@
+<view class="access-page ui-page">
+  <view wx:if="{{loading}}" class="empty-box ui-state-card">
+    <view class="loading-dot">
+    </view>
+    正在加载…
+  </view>
+  <view wx:elif="{{needsLogin}}" class="panel">
+    <view class="panel-title">登录已失效</view>
+    <button class="primary-button btn-primary" bindtap="login">
+      重新登录
+    </button>
+  </view>
+  <view wx:elif="{{error}}" class="error-box ui-state-card">
+    {{error}}
+    <button wx:if="{{!missingModule}}" class="soft-button btn-primary" bindtap="load">
+      重试
+    </button>
+  </view>
+  <block wx:else>
+    <view wx:if="{{record}}" class="panel">
+      <view class="panel-title">{{record.title}}</view>
+      <view class="access-subtitle">{{record.subtitle}}</view>
+      <view class="status-badge">{{record.status}}</view>
+      <view wx:for="{{record.details}}" wx:key="label" class="detail-line">
+        <view class="detail-label">{{item.label}}</view>
+        <view>{{item.value}}</view>
+      </view>
+    </view>
+    <block wx:else>
+      <view wx:for="{{records}}" wx:key="id" class="record" hover-class="tap-feedback" data-id="{{item.id}}" bindtap="open" role="button">
+        <view class="record-title">{{item.title}} ›</view>
+        <view class="record-subtitle">{{item.subtitle}}</view>
+        <view class="status-badge">{{item.status}}</view>
+      </view>
+      <view wx:if="{{!records.length}}" class="panel empty-box ui-state-card">暂无记录</view>
+    </block>
+    <view wx:if="{{note}}" class="small-note">{{note}}</view>
+  </block>
+  <button class="soft-button btn-secondary" bindtap="back">
+    返回
+  </button>
+</view>

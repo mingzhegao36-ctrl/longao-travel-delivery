@@ -1,0 +1,133 @@
+@import "../../styles/bus-flow.wxss";
+
+.calendar-page {
+  padding: 28rpx 24rpx;
+}
+.calendar {
+  padding: 24rpx 12rpx;
+  background: var(--bg-surface);
+  border: 1rpx solid var(--border-line);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+.month-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12rpx;
+  height: 88rpx;
+}
+.month-side {
+  flex: 1;
+  display: flex;
+  gap: 8rpx;
+  min-width: 0;
+}
+.month-next {
+  justify-content: flex-end;
+}
+.month-label {
+  flex: none;
+  text-align: center;
+  font-size: 32rpx;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.month-bar .month-control {
+  flex: none;
+  width: 60rpx;
+  height: 60rpx;
+  min-height: 60rpx;
+  padding: 0;
+  border-radius: 14rpx;
+  background: var(--bg-surface-low);
+  font-size: 32rpx;
+  line-height: 60rpx;
+}
+.month-bar .today-button {
+  width: 76rpx;
+  font-size: 24rpx;
+}
+.month-control[disabled] {
+  color: var(--text-muted);
+  opacity: .55;
+}
+.weekdays {
+  display: flex;
+  margin: 16rpx 0 8rpx;
+  color: var(--text-muted);
+}
+.weekdays text {
+  flex: 1;
+  text-align: center;
+  line-height: 64rpx;
+  font-size: 24rpx;
+}
+.calendar-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 14.2857%;
+  min-width: 0;
+  height: 112rpx;
+  padding: 0;
+  margin: 0;
+  background: var(--bg-surface);
+  border-radius: 16rpx;
+  font-size: 30rpx;
+  line-height: 42rpx;
+  color: var(--text-primary);
+}
+.calendar-day[disabled] {
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  opacity: .45;
+}
+.calendar-day.selected {
+  background: var(--brand-primary);
+  color: var(--bg-surface);
+  opacity: 1;
+}
+.day-price {
+  max-width: 100%;
+
+  color: var(--color-price);
+  font-size: 22rpx;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.selected .day-price {
+  color: var(--bg-surface);
+}
+.calendar-day[disabled] .day-price {
+  color: var(--text-muted);
+}
+.calendar-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin: 24rpx 8rpx;
+  color: var(--text-secondary);
+  font-size: 26rpx;
+  line-height: 36rpx;
+}
+.calendar-footer button {
+  min-height: 60rpx;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.presale-note {
+  margin: 12rpx 12rpx 0;
+  color: var(--text-muted);
+  font-size: 22rpx;
+  line-height: 1.6;
+  text-align: center;
+}

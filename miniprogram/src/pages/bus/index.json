@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "旅游直通车",
+  "navigationBarBackgroundColor": "#FFFFFF",
+  "navigationBarTextStyle": "black",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "#FFFFFF"
+}

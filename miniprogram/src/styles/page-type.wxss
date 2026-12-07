@@ -1,0 +1,13 @@
+page {
+  --type-title: 30rpx;
+  --type-body: 28rpx;
+  --type-note: 26rpx;
+  --type-muted: var(--text-secondary);
+  --type-action: var(--brand-primary);
+  background: var(--bg-canvas);
+  font-size: var(--type-body);
+  line-height: 1.5;
+}
+button, input, textarea {
+  font-family: inherit;
+}

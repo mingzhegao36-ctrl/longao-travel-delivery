@@ -1,0 +1,44 @@
+@import "../../styles/plan2.wxss";
+@import "../../styles/access.wxss";
+
+.paid-page {
+  min-height: 100vh;
+  background: var(--bg-canvas);
+}
+.booking-actions {
+  margin: 0;
+  padding: 24rpx 32rpx;
+  border: 0;
+  border-bottom: 1rpx solid #ECEFF5;
+  border-radius: 0;
+  background: var(--bg-surface);
+  box-shadow: none;
+  font-size: 26rpx;
+  line-height: 1.7;
+}
+.booking-actions > view + view {
+  margin-top: 8rpx;
+}
+.booking-actions button {
+  margin-top: 16rpx;
+}
+
+
+.ui-page button.order-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 64rpx;
+  margin: 0;
+  padding: 10rpx 12rpx;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  box-shadow: none;
+  color: var(--brand-primary);
+  font-size: 25rpx;
+  line-height: 1.6;
+  margin-top: 8rpx;
+  margin-right: 16rpx;
+}

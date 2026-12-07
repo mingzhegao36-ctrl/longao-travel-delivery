@@ -1,0 +1,117 @@
+@import "../../styles/access.wxss";
+.tabs  {
+  display:flex;
+  flex-wrap:wrap;
+  gap:12rpx;
+  margin:24rpx 0;
+}
+.tabs button  {
+  margin:0;
+  flex:1;
+  min-width:130rpx;
+  padding:18rpx 10rpx;
+  background:var(--bg-surface);
+  border-radius:16rpx;
+  font-size: var(--type-note, 26rpx);
+  color:var(--text-secondary);
+  line-height:1.4;
+}
+.tabs .selected  {
+  background:var(--brand-primary);
+  color:var(--bg-surface);
+}
+input,textarea,.picker  {
+  box-sizing:border-box;
+  width:100%;
+  background:var(--bg-canvas);
+  border:1rpx solid var(--border-line);
+  border-radius:12rpx;
+  margin:18rpx 0;
+  padding:20rpx;
+  font-size: var(--type-note, 26rpx);
+}
+input  {
+  height:90rpx;
+}
+textarea  {
+  min-height:190rpx;
+  height:220rpx;
+}
+.body  {
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  line-height:1.75;
+  font-size: var(--type-note, 26rpx);
+  margin-top:16rpx;
+}
+.switch-row  {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size: var(--type-note, 26rpx);
+  margin:24rpx 0;
+}
+.actions  {
+  display:flex;
+  flex-wrap:wrap;
+  gap:12rpx;
+  margin-top:18rpx;
+}
+.actions button {
+  font-size: var(--type-note, 26rpx);
+  line-height:1.5;
+  padding:18rpx;
+  background:var(--bg-canvas);
+  color:var(--brand-primary);
+  border: 1rpx solid var(--border-line);
+  width: auto;
+}
+.block-row  {
+  margin:16rpx 0;
+  background:var(--bg-canvas);
+  padding:18rpx;
+  font-size: var(--type-note, 26rpx);
+  overflow-wrap:anywhere;
+}
+.block-row button  {
+  margin-top:14rpx;
+}
+.reply  {
+  border-bottom:1rpx solid var(--border-line);
+  padding:12rpx 0 24rpx;
+}
+label  {
+  font-size: var(--type-note, 26rpx);
+  color:var(--text-secondary);
+}
+
+.tabs button {
+  border: 0;
+  font-size: var(--type-note, 26rpx);
+  border-radius: var(--radius-control);
+}
+
+.tabs .selected {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+input, textarea, .picker {
+  background: var(--bg-surface);
+
+  border: 0;
+
+  border-radius: 0;
+  font-size: var(--type-body, 28rpx);
+  border-bottom: 1rpx solid var(--border-line);
+}
+
+.actions button {
+  background: var(--bg-surface);
+
+  border: 1rpx solid var(--border-line);
+  color: var(--brand-primary);
+  width: auto;
+}
+
+@import "../../styles/customer-flat.wxss";

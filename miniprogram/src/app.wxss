@@ -1,0 +1,145 @@
+@import "./styles/page-type.wxss";
+page {
+  --bg-canvas: #F4F6FA;
+  --bg-surface: #FFFFFF;
+  --bg-surface-low: #EDF4FF;
+  --bg-surface-high: #EDF4FF;
+  --brand-primary: #2463D6;
+  --brand-primary-deep: #1B4FB3;
+  --brand-gradient: linear-gradient(135deg, #2463D6 0%, #1B4FB3 100%);
+  --text-primary: #1E293B;
+  --text-secondary: #475569;
+  --text-muted: #8A96A8;
+  --border-line: #ECEFF5;
+  --color-price: #F95819;
+  --color-success: #24B463;
+  --color-warning: #D97706;
+  --color-danger: #EF4444;
+  --radius-card: 24rpx;
+  --radius-control: 24rpx;
+  --radius-tag: 12rpx;
+  --shadow-card: none;
+  --shadow-primary: none;
+  /* Existing pages keep their token names during the staged visual migration. */
+  --brand: var(--brand-primary);
+  --brand-deep: var(--brand-primary-deep);
+  --brand-soft: var(--bg-surface-low);
+  --navy: var(--text-primary);
+  --ink: var(--text-primary);
+  --muted: var(--text-secondary);
+  --subtle: var(--text-muted);
+  --surface: var(--bg-surface);
+  --canvas: var(--bg-canvas);
+  --mist: var(--bg-surface-low);
+  --line: var(--border-line);
+  --line-soft: var(--border-line);
+  --danger: var(--color-danger);
+  --danger-soft: #FEF3F2;
+  --success-soft: #EDF9F1;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: var(--type-body, 28rpx);
+  line-height: 1.5;
+}
+view, button {
+  box-sizing: border-box;
+}
+button {
+  min-height: 88rpx;
+  margin: 0;
+  padding: 20rpx 24rpx;
+  border: 1rpx solid var(--border-line);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--type-body, 28rpx);
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+button::after {
+  border: none;
+}
+button[disabled] {
+  background: var(--bg-canvas);
+  border-color: var(--border-line);
+  color: var(--text-muted);
+}
+input, textarea {
+  color: var(--text-primary);
+  font-size: var(--type-body, 28rpx);
+}
+input::placeholder, textarea::placeholder {
+  color: var(--text-muted);
+}
+.page, .screen, .access-page, .access-screen {
+  min-height: 100vh;
+
+  padding: 0 0 calc(48rpx + env(safe-area-inset-bottom));
+}
+.eyebrow, .kicker {
+  color: var(--text-secondary);
+  font-size: var(--type-note, 26rpx);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.heading, .access-title {
+  margin: 16rpx 0 36rpx;
+  color: var(--text-primary);
+  font-size: var(--type-title, 30rpx);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.5rpx;
+  overflow-wrap: anywhere;
+}
+.muted, .access-subtitle {
+  color: var(--text-secondary);
+  font-size: var(--type-note, 26rpx);
+  line-height: 1.7;
+}
+.card {
+  margin-bottom: 20rpx;
+
+  padding: 24rpx 28rpx;
+
+  border: 0;
+
+  border-radius: 0;
+  background: var(--bg-surface);
+  border-bottom: 1rpx solid var(--border-line);
+}
+.preview {
+  padding: 24rpx 0;
+  color: var(--text-secondary);
+  font-size: var(--type-note, 26rpx);
+  line-height: 1.7;
+}
+.empty {
+  margin-top: 36rpx;
+  padding: 72rpx 32rpx;
+  text-align: center;
+}
+.empty-symbol {
+  margin-bottom: 24rpx;
+  color: var(--brand-primary);
+  font-size: 56rpx;
+}
+.empty-title {
+  margin-bottom: 16rpx;
+  font-size: var(--type-title, 30rpx);
+  font-weight: 600;
+}
+.button, .primary-button, .primary {
+  background: var(--brand-gradient);
+  border-color: var(--brand-primary);
+  color: var(--bg-surface);
+}
+.tap-feedback {
+  opacity: .7;
+}
+@import "./styles/customer-flat.wxss";
+
+@import "./styles/ui-controls.wxss";
+@import "./styles/ui-states.wxss";

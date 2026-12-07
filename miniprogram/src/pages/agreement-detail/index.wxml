@@ -1,0 +1,10 @@
+<view class="customer-page ui-page">
+  <view wx:if="{{valid}}" class="agreement-document">
+    <view class="agreement-title">{{title}}</view>
+    <view wx:for="{{sections}}" wx:key="heading" class="agreement-section">
+      <view class="section-title">{{item.heading}}</view>
+      <text selectable>{{item.text}}</text>
+    </view>
+  </view>
+  <view wx:else class="service-empty ui-state-card">协议不存在</view>
+</view>

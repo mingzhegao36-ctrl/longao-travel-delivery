@@ -1,0 +1,59 @@
+@import "../../styles/access.wxss";
+
+.ticket-page .panel {
+  padding: 32rpx 28rpx;
+}
+.passenger {
+  padding: 20rpx 0;
+
+  margin: 0 0 20rpx;
+
+  border: 0;
+
+  border-radius: 0;
+
+  background: var(--bg-surface);
+
+  color: var(--text-primary);
+  font-size: 30rpx;
+  font-weight: 600;
+  border-bottom: 1rpx solid var(--border-line);
+}
+.price {
+  margin: 20rpx 0;
+  color: var(--color-price);
+  font-size: 40rpx;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.code {
+  display: block;
+  max-width: 100%;
+  margin: 32rpx auto;
+  background: var(--bg-surface);
+}
+.ticket-state {
+  display: block;
+  width: fit-content;
+  margin: 20rpx auto;
+  padding: 10rpx 24rpx;
+  border-radius: var(--radius-tag);
+  background: var(--bg-surface-low);
+  color: var(--brand-primary);
+  text-align: center;
+  font-weight: 600;
+}
+.ticket-state.checked {
+  color: var(--color-success);
+  background: var(--success-soft);
+}
+.ticket-id {
+  padding-top: 24rpx;
+  margin-top: 24rpx;
+  border-top: 1rpx dashed var(--border-line);
+  color: var(--text-muted);
+  font-size: 24rpx;
+  text-align: center;
+  word-break: break-all;
+}

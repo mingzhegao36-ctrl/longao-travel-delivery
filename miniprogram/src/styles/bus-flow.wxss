@@ -1,0 +1,47 @@
+@import "./access.wxss";
+
+.bus-flow {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 24rpx 28rpx calc(40rpx + env(safe-area-inset-bottom));
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+.bus-flow button {
+  min-height: 0;
+  border: 0;
+  font-weight: 400;
+}
+.flow-primary {
+  margin-top: 28rpx;
+  padding: 0 28rpx;
+
+  border-radius: 24rpx;
+
+  background: var(--brand-gradient);
+  color: var(--bg-surface);
+  font-size: var(--type-body, 28rpx);
+  line-height: 88rpx;
+}
+.flow-primary[disabled] {
+  background: var(--bg-surface-low);
+  color: var(--text-muted);
+}
+.flow-note {
+  margin: 12rpx 0 22rpx;
+  color: var(--text-secondary);
+  font-size: var(--type-note, 26rpx);
+}
+
+
+.bus-flow .flow-primary {
+  min-height: 96rpx;
+  padding: 24rpx 28rpx;
+  line-height: 1.5;
+}
+
+.bus-flow .btn-primary {
+  min-height: 88rpx;
+  margin-top: 28rpx;
+  font-weight: 600;
+}

@@ -1,0 +1,26 @@
+:host {
+  flex: none;
+}
+.phone-action {
+  min-height: 0;
+  margin: 0;
+  padding: 12rpx 0 12rpx 16rpx;
+  border: 0;
+  background: transparent;
+  color: #2463D6;
+  font-size: 24rpx;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.phone-action::after {
+  border: 0;
+}
+.phone-action[disabled] {
+  color: #8A96A8;
+  background: transparent;
+}
+.phone-error {
+  max-width: 220rpx;
+  color: #A33636;
+  font-size: 22rpx;
+}

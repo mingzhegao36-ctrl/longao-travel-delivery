@@ -1,0 +1,103 @@
+@import "../../styles/access.wxss";
+
+.login-page {
+  box-sizing: border-box;
+  min-height: 100vh;
+
+  padding: 28rpx 36rpx calc(48rpx + env(safe-area-inset-bottom));
+
+  background: linear-gradient(180deg, #EDF4FF 0%, #FFFFFF 640rpx);
+}
+.consent-note {
+  color: var(--text-muted);
+  font-size: 26rpx;
+  line-height: 1.6;
+}
+.consent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 16rpx 0 24rpx;
+  font-size: 26rpx;
+  line-height: 1.8;
+}
+.consent-row navigator {
+  color: #2454a6;
+}
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24rpx;
+  padding: 72rpx 0 64rpx;
+}
+.brand-mark {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: none;
+}
+.role-grid {
+  display: block;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20rpx;
+}
+.role-card {
+  width: 100%;
+  min-width: 0;
+
+  padding: 24rpx 0;
+  margin: 0;
+
+  border: 0;
+
+  border-radius: 0;
+  background: var(--bg-surface);
+  box-shadow: none;
+  text-align: left;
+  border-bottom: 1rpx solid var(--border-line);
+}
+.role-name {
+  color: var(--text-primary);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.role-caption {
+  min-height: 64rpx;
+  margin: 12rpx 0;
+  font-size: 26rpx;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.role-arrow {
+  color: var(--brand-primary);
+  font-size: 30rpx;
+}
+.extra-note {
+  margin: 0 0 16rpx;
+}
+
+.brand-name {
+  color: var(--text-primary);
+  font-size: 40rpx;
+  font-weight: 700;
+}
+.login-actions {
+  margin-top: 24rpx;
+}
+.login-page .login-actions .btn-primary,
+.login-page .login-actions .btn-secondary {
+  margin: 0 0 24rpx;
+}
+.login-actions .small-note {
+  margin-bottom: 24rpx;
+  text-align: center;
+}
+
+.login-page .login-actions .btn-secondary {
+  display: flex;
+  margin: 0 auto;
+  background: transparent;
+  border: 0;
+}

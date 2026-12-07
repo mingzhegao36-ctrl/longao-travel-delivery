@@ -1,0 +1,107 @@
+<view class="access-page ui-page">
+  <view class="demo-banner">核对关联事实、试算原区间占座及拟时刻。留档不改班、不改票、不收退款、不发送通知。</view>
+  <button wx:if="{{needsLogin}}" bindtap="login" class="btn-secondary">
+    登录业务人员账号
+  </button>
+  <view wx:if="{{error}}" class="error-box ui-state-card">{{error}}</view>
+  <view wx:if="{{notice}}" class="panel">{{notice}}</view>
+  <button bindtap="load" disabled="{{loading || busy}}" class="btn-secondary">
+    重新核对并试算
+  </button>
+  <button wx:if="{{hasPending}}" bindtap="retry" disabled="{{busy || !ready}}" class="btn-secondary">
+    重试原留档请求
+  </button>
+  <block wx:if="{{ready && snapshot}}">
+    <button bindtap="openDrill" disabled="{{busy || hasPending}}" class="btn-secondary">
+      执行协议与恢复演练（本地）
+    </button>
+    <button bindtap="openExecution" disabled="{{busy || hasPending}}" class="btn-secondary">
+      本地容量执行与回执
+    </button>
+    <view class="panel">
+      <view class="panel-title">{{snapshot.workflow.reason}}</view>
+      <view>{{result}}</view>
+      <view class="warning">{{snapshot.current.notice}}</view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">关联来源</view>
+      <view wx:for="{{snapshot.current.coverage}}" wx:key="key">
+        {{item.label}}：{{item.known ? item.count : '未知，尚未接入'}}{{item.known ? '条' : ''}}
+      </view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">逐项核对异常</view>
+      <view wx:for="{{snapshot.current.issues}}" wx:key="key" class="diff-item">{{item.label}}</view>
+      <view wx:if="{{!snapshot.current.issues.length}}">已接入记录未发现本次规则覆盖的关联异常，仍须查看下方阻塞。</view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">拟方案分段占用</view>
+      <view class="small-note">按原乘车区间及已登记放座试算；过期未释放预留仍占座。异常未处理前数字仅供排查，未知不视为零。</view>
+      <view wx:for="{{snapshot.current.segments}}" wx:key="fromId" class="diff-item">
+        {{item.fromName}} → {{item.toName}}
+        <view>
+          当前 {{item.before === null ? '未知/非原区段' : item.before}} · 拟占 {{item.projected === null ? '未知' : item.projected}} · 容量 {{item.capacity}} · 缺口 {{item.shortfall === null ? '未知' : item.shortfall}}
+        </view>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">逐单安排试算</view>
+      <view wx:for="{{orders}}" wx:key="id" class="diff-item">
+        {{item.orderNo}} · {{item.status}} / {{item.inventoryStatus}}
+        <view>有效占座 {{item.effectiveSeats === null ? '未知' : item.effectiveSeats}}</view>
+        <view>原出发 {{item.beforeTime}} → 拟出发 {{item.afterTime}}</view>
+        <view>原付款截止 {{item.deadline}}</view>
+        <view class="small-note">{{item.action}}</view>
+      </view>
+      <view wx:if="{{!orders.length}}">当前无关联客运订单</view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">逐票关联</view>
+      <view wx:for="{{snapshot.current.tickets}}" wx:key="id" class="diff-item">
+        票券 {{item.id}}
+        <view>订单 {{item.orderId}}</view>
+        <view>{{item.checked ? '已核销' : '未登记核销'}} · {{item.released ? '已登记放座' : '未登记放座'}} · 限制 {{item.restriction || '无'}}</view>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">售后、核销及客货调度记录</view>
+      <view wx:for="{{snapshot.current.relations}}" wx:key="index" class="diff-item">
+        {{item.kind}} · {{item.id}} · {{item.state}}
+        <view wx:if="{{item.orderId}}">订单 {{item.orderId}}</view>
+        <view wx:if="{{item.ticketId}}">票券 {{item.ticketId}}</view>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">执行前仍须处理</view>
+      <view wx:for="{{snapshot.current.blockers}}" wx:key="index" class="diff-item">{{item.label}}</view>
+      <view wx:for="{{snapshot.current.steps}}" wx:key="index" class="small-note">{{index+1}}. {{item}}</view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">现有车辆和司机时段试算</view>
+      <view class="small-note">按现有资源标识匹配；跨业务标识、资格与承运安排仍须核实。</view>
+      <view wx:for="{{snapshot.current.resourceTrial}}" wx:key="tripId" class="diff-item">
+        <view>原时间窗 {{item.beforeStart}} — {{item.beforeEnd}}</view>
+        <view>拟时间窗 {{item.afterStart}} — {{item.afterEnd}}</view>
+        <view wx:for="{{item.conflicts}}" wx:for-item="conflict" wx:key="index">{{conflict}}</view>
+        <view>{{item.notice}}</view>
+      </view>
+    </view>
+    <view wx:if="{{snapshot.canRecord}}" class="panel">
+      <textarea placeholder="试算说明（必填，勿录入个人敏感资料）" maxlength="200" value="{{note}}" bindinput="field" disabled="{{busy || hasPending}}"/>
+      <button bindtap="record" disabled="{{busy || hasPending}}" class="btn-secondary">
+        保存本次核对及试算
+      </button>
+    </view>
+    <view class="panel">
+      <view class="panel-title">最近20份试算记录</view>
+      <view wx:for="{{history}}" wx:key="id" class="diff-item">
+        {{item.result}}{{item.stale ? ' · 已过期，须重算' : ''}}
+        <view>{{item.note}} · {{item.time}}</view>
+        <view wx:for="{{item.snapshot.segments}}" wx:for-item="seg" wx:key="fromId">
+          {{seg.fromName}} → {{seg.toName}}：拟占 {{seg.projected === null ? '未知' : seg.projected}} / 容量 {{seg.capacity}}
+        </view>
+        <view wx:for="{{item.snapshot.blockers}}" wx:for-item="b" wx:key="index" class="small-note">{{b.label}}</view>
+      </view>
+    </view>
+  </block>
+</view>

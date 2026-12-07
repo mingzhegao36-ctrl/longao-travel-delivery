@@ -1,0 +1,150 @@
+<view class="access-page ui-page">
+  <view class="demo-banner">登记不替代乘客确认、真实退款或通知送达。复核仅留存当前检查结果，不触发执行。</view>
+  <button wx:if="{{needsLogin}}" bindtap="login" class="btn-secondary">
+    登录业务人员账号
+  </button>
+  <view wx:if="{{error}}" class="error-box ui-state-card">{{error}}</view>
+  <view wx:if="{{notice}}" class="panel">{{notice}}</view>
+  <button bindtap="load" disabled="{{loading || busy}}" class="btn-secondary">
+    刷新当前检查
+  </button>
+  <button wx:if="{{hasPending}}" bindtap="retry" disabled="{{busy || !ready}}" class="btn-secondary">
+    重试原请求
+  </button>
+  <block wx:if="{{ready && snapshot}}">
+    <button bindtap="simulate" disabled="{{busy || hasPending}}" class="btn-secondary">
+      业务关联核对与执行方案试算
+    </button>
+    <view class="panel">
+      <view class="panel-title">{{snapshot.workflow.reason}}</view>
+      <view>{{result}}</view>
+      <view class="warning">{{snapshot.current.notice}}</view>
+      <view wx:for="{{snapshot.current.blockers}}" wx:key="key" class="diff-item">{{index+1}}. {{item.label}}</view>
+      <view wx:if="{{!snapshot.current.blockers.length}}">当前检查无阻塞；仍需独立记录复核，尚未执行改班。</view>
+    </view>
+    <view wx:if="{{snapshot.canCoordinate && people.length}}" class="panel editor">
+      <view class="panel-title">逐位协调结果</view>
+      <picker
+        range="{{people}}"
+        range-key="label"
+        value="{{personIndex}}"
+        data-field="personIndex"
+        bindchange="pick"
+        disabled="{{busy || hasPending}}"
+      >
+        <view class="picker-value">{{people[personIndex].label}}</view>
+      </picker>
+      <picker
+        range="{{outcomes}}"
+        range-key="label"
+        value="{{outcomeIndex}}"
+        data-field="outcomeIndex"
+        bindchange="pick"
+        disabled="{{busy || hasPending}}"
+      >
+        <view class="picker-value">{{outcomes[outcomeIndex].label}}</view>
+      </picker>
+      <textarea
+        placeholder="协调说明（必填，勿录入个人敏感资料）"
+        maxlength="200"
+        value="{{coordNote}}"
+        data-field="coordNote"
+        bindinput="field"
+        disabled="{{busy || hasPending}}"
+      />
+      <input
+        placeholder="核对依据或售后编号（120字内）"
+        maxlength="120"
+        value="{{coordReference}}"
+        data-field="coordReference"
+        bindinput="field"
+        disabled="{{busy || hasPending}}"
+      />
+      <button bindtap="coordinate" disabled="{{busy || hasPending}}" class="btn-secondary">
+        登记协调结果
+      </button>
+    </view>
+    <view class="panel">
+      <view class="panel-title">人工核对准备</view>
+      <view class="small-note">“已核对”是人员登记，不能清除系统识别的未知或售后阻塞。</view>
+      <view wx:for="{{snapshot.current.checkpoints}}" wx:key="key" class="diff-item">
+        {{item.label}}：{{item.latest && item.latest.state === 'VERIFIED' ? '已登记核对依据' : '待核对'}}
+        <view wx:if="{{item.latest}}">{{item.latest.note}} · {{item.latest.reference}}</view>
+      </view>
+      <block wx:if="{{snapshot.canCheckpoint}}">
+        <picker
+          range="{{checkpoints}}"
+          range-key="label"
+          value="{{checkpointIndex}}"
+          data-field="checkpointIndex"
+          bindchange="pick"
+          disabled="{{busy || hasPending}}"
+        >
+          <view class="picker-value">{{checkpoints[checkpointIndex].label}}</view>
+        </picker>
+        <picker
+          range="{{checkpointStates}}"
+          value="{{checkpointState}}"
+          data-field="checkpointState"
+          bindchange="pick"
+          disabled="{{busy || hasPending}}"
+        >
+          <view class="picker-value">{{checkpointStates[checkpointState]}}</view>
+        </picker>
+        <textarea
+          placeholder="核对说明（必填）"
+          maxlength="200"
+          value="{{checkNote}}"
+          data-field="checkNote"
+          bindinput="field"
+          disabled="{{busy || hasPending}}"
+        />
+        <input
+          placeholder="依据编号（标已核对时必填）"
+          maxlength="120"
+          value="{{checkReference}}"
+          data-field="checkReference"
+          bindinput="field"
+          disabled="{{busy || hasPending}}"
+        />
+        <button bindtap="checkpoint" disabled="{{busy || hasPending}}" class="btn-secondary">
+          保存核对记录
+        </button>
+      </block>
+    </view>
+    <view class="panel">
+      <view class="panel-title">独立复核</view>
+      <view class="small-note">结果由服务端按当前事实生成。可记录阻塞结果；提交人及当前协调/核对记录人不能兼任复核人。</view>
+      <block wx:if="{{snapshot.canRecordReview}}">
+        <textarea
+          placeholder="复核说明（必填）"
+          maxlength="200"
+          value="{{reviewNote}}"
+          data-field="reviewNote"
+          bindinput="field"
+          disabled="{{busy || hasPending}}"
+        />
+        <button bindtap="record" disabled="{{busy || hasPending}}" class="btn-secondary">
+          记录本次复核结果
+        </button>
+      </block>
+      <view wx:else class="small-note">当前账号或流程状态不符合独立复核条件。</view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">协调历史</view>
+      <view wx:for="{{coordHistory}}" wx:key="id" class="diff-item">
+        {{item.label}} · {{item.outcome}}{{item.stale ? ' · 旧意向或基线，须重核' : ''}}
+        <view>{{item.note}} · {{item.reference}}</view>
+        <view>{{item.time}}</view>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="panel-title">最近20份复核记录</view>
+      <view wx:for="{{reportHistory}}" wx:key="id" class="diff-item">
+        {{item.result}}{{item.stale ? ' · 已过期，须重新复核' : ''}}
+        <view>{{item.note}} · {{item.time}}</view>
+        <view wx:for="{{item.blockers}}" wx:for-item="blocker" wx:key="key" class="small-note">{{blocker.label}}</view>
+      </view>
+    </view>
+  </block>
+</view>

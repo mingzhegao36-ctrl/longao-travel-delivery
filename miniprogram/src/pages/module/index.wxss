@@ -1,0 +1,17 @@
+@import "../../styles/access.wxss";
+.detail-line  {
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid var(--border-line);
+  font-size: var(--type-note, 26rpx);
+}
+.detail-label  {
+  color: var(--text-secondary);
+  margin-bottom: 10rpx;
+}
+.detail-line  {
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.detail-label  {
+  color: var(--text-secondary);
+}

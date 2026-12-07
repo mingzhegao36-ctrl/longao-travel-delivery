@@ -1,0 +1,28 @@
+<view class="customer-page ui-page">
+  <view class="customer-list">
+    <button class="customer-row" bindtap="personal">
+      <text>个人信息</text>
+      <text class="row-arrow">›</text>
+    </button>
+    <button class="customer-row" bindtap="phone">
+      <text>更改手机号</text>
+      <text class="row-arrow">›</text>
+    </button>
+    <button class="customer-row" bindtap="agreements">
+      <text>协议</text>
+      <text class="row-arrow">›</text>
+    </button>
+  </view>
+  <view wx:if="{{error}}" class="service-error ui-state-card">
+    {{error}}
+    <button bindtap="load" class="btn-primary">
+      重试
+    </button>
+  </view>
+  <button wx:if="{{profile}}" class="logout btn-secondary" bindtap="exit" loading="{{busy}}" disabled="{{busy}}">
+    退出登录
+  </button>
+  <button wx:elif="{{!loading && !error}}" class="logout login-button btn-primary" bindtap="login">
+    登录
+  </button>
+</view>

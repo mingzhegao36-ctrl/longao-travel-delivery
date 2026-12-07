@@ -1,0 +1,11 @@
+@import "../trip-adjustment/index.wxss";
+textarea  {
+  width: 100%;
+  margin: 24rpx 0;
+  background: var(--bg-canvas);
+}
+button  {
+  margin-top: 16rpx;
+}
+
+@import "../../styles/customer-flat.wxss";

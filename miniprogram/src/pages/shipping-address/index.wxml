@@ -1,0 +1,3 @@
+<view class="customer-page ui-page">
+  <view class="service-empty ui-state-card">地址管理暂未开放</view>
+</view>

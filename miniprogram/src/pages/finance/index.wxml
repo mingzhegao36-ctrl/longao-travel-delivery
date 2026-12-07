@@ -1,0 +1,172 @@
+<view class="page ui-page">
+  <view class="card">
+    <view class="muted">{{board.notice || '本地流水核对及线下付款登记'}}</view>
+    <view>{{summary}}</view>
+    <button bindtap="load" disabled="{{busy}}" class="btn-secondary">
+      刷新账目
+    </button>
+  </view>
+  <view wx:if="{{error}}" class="card error ui-state-card">{{error}}</view>
+  <button wx:if="{{needsLogin}}" bindtap="login" class="btn-secondary">
+    登录财务或商家账号
+  </button>
+  <view wx:if="{{loading}}">正在加载…</view>
+  <view wx:if="{{board.canManage}}" class="card">
+    <view class="title">产品结算规则</view>
+    <picker range="{{businessNames}}" value="{{businessIndex}}" data-key="businessIndex" bindchange="pick">
+      <view class="field">{{businessNames[businessIndex]}} ›</view>
+    </picker>
+    <input class="field" placeholder="产品编号或线路编号" value="{{productId}}" data-key="productId" bindinput="input"/>
+    <picker range="{{modes}}" value="{{modeIndex}}" data-key="modeIndex" bindchange="pick">
+      <view class="field">{{modes[modeIndex]}} ›</view>
+    </picker>
+    <input wx:if="{{!modeIndex}}" class="field" placeholder="平台佣金万分比，如 1000 为 10%" value="{{rate}}" data-key="rate" bindinput="input"/>
+    <input wx:else class="field" placeholder="每笔订单给商家的金额（分）" value="{{fixed}}" data-key="fixed" bindinput="input"/>
+    <button disabled="{{busy}}" bindtap="rule" class="btn-secondary">
+      保存规则
+    </button>
+    <view wx:for="{{board.rules}}" wx:key="productId" class="muted">
+      {{item.business}} / {{item.productId}}：{{item.mode}} · {{item.commissionBps}} 万分比 / {{item.fixedFen}} 分
+    </view>
+  </view>
+  <view class="card">
+    <view class="title">实际订单来源</view>
+    <view wx:if="{{!sources.length}}" class="muted">暂无可见订单流水。</view>
+    <view wx:for="{{sources}}" wx:key="id" class="field {{item.checked ? 'selected' : ''}}">
+      <view>{{item.business}} · {{item.merchantId}}</view>
+      <view class="small">订单 {{item.orderId}} · 产品 {{item.productId}}</view>
+      <view>净服务款 ¥{{item.net}} · 未退押金 ¥{{item.deposit}}</view>
+      <view>商家结算 ¥{{item.settlement}}</view>
+      <view wx:for="{{item.refundIds}}" wx:for-item="refundId" wx:key="*this" class="small" selectable>已成功退款编号：{{refundId}}</view>
+      <view class="error ui-state-card">{{item.block}}</view>
+      <view wx:if="{{item.claimedBy}}">已进入账单</view>
+      <button
+        wx:if="{{board.canManage && item.eligible && !item.claimedBy}}"
+        data-id="{{item.id}}"
+        bindtap="toggle"
+        disabled="{{busy}}"
+        class="btn-secondary"
+      >
+        {{item.checked ? '取消选择' : '选择结算'}}
+      </button>
+    </view>
+    <button wx:if="{{board.canManage}}" bindtap="create" disabled="{{busy}}" class="btn-secondary">
+      生成选中订单账单
+    </button>
+  </view>
+  <view wx:for="{{statements}}" wx:key="id" class="card">
+    <view>{{item.merchantId}} · {{item.label}}</view>
+    <view>金额 ¥{{item.amount}}</view>
+    <view class="small">{{item.id}}</view>
+    <view class="muted">{{item.paymentReference}}</view>
+    <button data-id="{{item.id}}" bindtap="choose" class="btn-secondary">
+      查看并处理
+    </button>
+  </view>
+  <view wx:if="{{selected}}" class="card">
+    <view class="title">账单详情</view>
+    <view class="small">{{selected.id}}</view>
+    <view wx:for="{{selected.lines}}" wx:key="id" class="field">
+      <view class="small">{{item.business}} · {{item.orderId}}</view>
+      <view>快照净额 {{item.netFen}} 分 · 商家结算 {{item.settlementFen}} 分</view>
+      <view class="small">优惠 {{item.discountFen}} 分 · 平台补贴 {{item.subsidyFen}} 分</view>
+      <view class="small">规则 {{item.rule.mode}} · 版本 {{item.rule.version}}</view>
+    </view>
+    <block wx:if="{{board.canManage}}">
+      <textarea class="field" placeholder="核对说明或线下处理摘要" value="{{note}}" data-key="note" bindinput="input"/>
+      <input class="field" placeholder="已完成线下付款的凭据编号" value="{{reference}}" data-key="reference" bindinput="input"/>
+      <button wx:if="{{selected.state === 'DRAFT'}}" data-action="CONFIRM" bindtap="action" disabled="{{busy}}" class="btn-secondary">
+        确认账单
+      </button>
+      <button
+        wx:if="{{selected.state === 'CONFIRMED'}}"
+        data-action="REGISTER_PAYMENT"
+        bindtap="action"
+        disabled="{{busy}}"
+        class="btn-secondary"
+      >
+        登记已完成的线下付款
+      </button>
+      <button
+        wx:if="{{selected.state === 'DRAFT' || selected.state === 'CONFIRMED'}}"
+        data-action="CANCEL"
+        bindtap="action"
+        disabled="{{busy}}"
+        class="btn-secondary"
+      >
+        撤销账单
+      </button>
+      <block wx:if="{{selected.state === 'PAID'}}">
+        <input class="field" placeholder="属于本账单的已成功退款流水编号" value="{{refundId}}" data-key="refundId" bindinput="input"/>
+        <input class="field" placeholder="已协调由商家承担金额（分）" value="{{adjustmentFen}}" data-key="adjustmentFen" bindinput="input"/>
+        <button bindtap="adjustment" disabled="{{busy}}" class="btn-secondary">
+          记录退款承担结果
+        </button>
+      </block>
+    </block>
+  </view>
+  <view wx:for="{{board.adjustments}}" wx:key="id" class="card">
+    <view>结算后退款分担记录 · {{item.amountFen}} 分</view>
+    <view class="small" selectable>账单 {{item.statementId}} · 退款 {{item.refundId}}</view>
+    <view>{{item.note}}</view>
+    <view class="muted">{{item.createdAt}} · 仅线下处理登记</view>
+  </view>
+  <view wx:for="{{board.postPaymentChanges}}" wx:key="sourceId" class="card error ui-state-card">{{item.sourceId}}：{{item.message}}</view>
+  <view wx:if="{{board.canManage}}" class="card">
+    <view class="title">人工账单比对</view>
+    <view class="muted">{{board.manualReconciliation.notice}}</view>
+    <input class="field" placeholder="来源及账期标识（不填账号或密钥）" value="{{importSource}}" data-key="importSource" bindinput="input"/>
+    <view class="small" selectable>localRef,externalRef,amountFen,currency</view>
+    <textarea
+      class="field"
+      maxlength="60000"
+      placeholder="首行复制上述表头；后续每行填写：本地流水编号,外部流水编号,整数分,CNY。每批最多200行。"
+      value="{{importCsv}}"
+      data-key="importCsv"
+      bindinput="input"
+    />
+    <button bindtap="importStatement" disabled="{{busy}}" class="btn-secondary">
+      导入并比对
+    </button>
+    <view class="muted">以下为可复制的本地流水编号；包含模拟资金及线下登记。</view>
+    <view wx:for="{{board.manualReconciliation.ledger}}" wx:key="ref" class="small" selectable>
+      {{item.ref}} · {{item.kind}} · {{item.amountFen}} 分 {{item.currency}} · {{item.mode}}
+    </view>
+    <button
+      wx:for="{{board.manualReconciliation.imports}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      bindtap="chooseImport"
+      disabled="{{busy}}"
+      class="btn-secondary"
+    >
+      {{item.source}} · {{item.state === 'OPEN' ? '待核对' : '已记录人工复核'}}
+    </button>
+  </view>
+  <view wx:if="{{selectedImport && board.canManage}}" class="card">
+    <view class="title">{{selectedImport.source}}</view>
+    <view wx:for="{{importRows}}" wx:key="externalRef" class="field">
+      <view selectable>{{item.externalRef}} → {{item.localRef}}</view>
+      <view>{{item.label}} · 导入 {{item.amountFen}} 分 {{item.currency}} · 本地 {{item.local.amountFen}} 分 {{item.local.currency}}</view>
+      <view>{{item.note}}</view>
+    </view>
+    <input class="field" placeholder="要记录依据的外部流水编号" value="{{importExternalRef}}" data-key="importExternalRef" bindinput="input"/>
+    <textarea
+      class="field"
+      maxlength="1000"
+      placeholder="差异核验依据和后续处理，不能仅写已对平"
+      value="{{importNote}}"
+      data-key="importNote"
+      bindinput="input"
+    />
+    <button data-action="NOTE" bindtap="reviewImport" disabled="{{busy}}" class="btn-secondary">
+      记录差异处理依据
+    </button>
+    <button data-action="RECHECK" bindtap="reviewImport" disabled="{{busy}}" class="btn-secondary">
+      按最新本地流水重新核对
+    </button>
+    <button data-action="RECORD_REVIEW" bindtap="reviewImport" disabled="{{busy}}" class="btn-secondary">
+      保存人工复核记录
+    </button>
+  </view>
+</view>

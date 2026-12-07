@@ -1,0 +1,70 @@
+<view class="bus-flow trips-page ui-page">
+  <view wx:if="{{loading}}" class="empty-box ui-state-card">正在加载班次</view>
+  <view wx:elif="{{error}}" class="error-box ui-state-card">
+    {{error}}
+    <button class="soft-button btn-primary" bindtap="load">
+      重新加载
+    </button>
+  </view>
+  <block wx:elif="{{route}}">
+    <view class="dates-bar">
+      <scroll-view class="date-scroll" scroll-x scroll-into-view="{{dateScrollId}}" show-scrollbar="{{false}}">
+        <view class="date-track">
+          <button
+            wx:for="{{dateChoices}}"
+            wx:key="value"
+            id="day-{{item.value}}"
+            class="date-chip {{date === item.value ? 'active' : ''}}"
+            data-date="{{item.value}}"
+            bindtap="changeDate"
+          >
+            <text class="weekday">{{item.weekday}}</text>
+            <text>{{item.label}}</text>
+          </button>
+        </view>
+      </scroll-view>
+      <button class="calendar-button" bindtap="openCalendar" aria-label="打开票价月历">
+        <text class="calendar-symbol">▦</text>
+        <text>日历</text>
+      </button>
+    </view>
+    <view wx:if="{{paymentNotice}}" class="flow-note">{{paymentNotice}}</view>
+    <view wx:if="{{queryError}}" class="error-box ui-state-card">
+      {{queryError}}
+      <button class="soft-button btn-primary" bindtap="load">
+        重新查询
+      </button>
+    </view>
+    <view wx:elif="{{querying}}" class="empty-box ui-state-card">正在查询…</view>
+    <view wx:elif="{{searched && !trips.length}}" class="empty-box ui-state-card">当天暂无班次，请更换日期</view>
+    <button
+      wx:for="{{trips}}"
+      wx:key="id"
+      class="trip-card"
+      data-id="{{item.id}}"
+      bindtap="choose"
+      disabled="{{querying || !searched || !bookingEnabled || item.salesPaused || item.bookingEnabled === false || item.remaining === null || !(item.remaining > 0)}}"
+    >
+      <view class="trip-station">
+        <text class="trip-time">{{item.time}}</text>
+        <text class="trip-name">{{route.stations[fromIndex].name}}</text>
+      </view>
+      <view class="trip-duration">
+        <text class="trip-arrow">→</text>
+        <text>{{item.duration}}</text>
+      </view>
+      <view class="trip-station">
+        <text class="trip-time">{{item.arrivalTime}}</text>
+        <text wx:if="{{item.arrivalDay}}" class="arrival-day">{{item.arrivalDay}}</text>
+        <text class="trip-name">{{route.stations[toIndex].name}}</text>
+      </view>
+      <view class="trip-price">
+        <text class="fare">¥{{item.fare}}</text>
+        <text class="remaining">
+          {{item.salesPaused ? '暂停新售' : !bookingEnabled || item.bookingEnabled === false ? '暂未开售'
+            : item.remaining === 0 ? '已售罄' : item.remaining > 0 ? '余票：' + item.remaining : '余票待确认'}}
+        </text>
+      </view>
+    </button>
+  </block>
+</view>

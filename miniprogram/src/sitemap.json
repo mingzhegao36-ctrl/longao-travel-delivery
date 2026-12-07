@@ -1,0 +1,1 @@
+{ "desc": "开发预览阶段暂不索引", "rules": [{ "action": "disallow", "page": "*" }] }

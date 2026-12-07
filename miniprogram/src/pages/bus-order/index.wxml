@@ -1,0 +1,68 @@
+<view class="{{order ? 'paid-page' : 'access-page'}} ui-page">
+  <view wx:if="{{loading}}" class="empty-box ui-state-card">
+    <view class="loading-dot" />
+    正在读取订单
+  </view>
+  <view wx:elif="{{needsLogin}}" class="panel">
+    <view class="panel-title">请登录用户账号查看订单</view>
+    <button class="primary-button btn-primary" bindtap="login">
+      登录用户账号
+    </button>
+  </view>
+  <view wx:elif="{{error}}" class="error-box ui-state-card">
+    {{error}}
+    <button class="soft-button btn-primary" bindtap="load">
+      重新加载
+    </button>
+    <button class="order-link" bindtap="orders">
+      返回我的订单
+    </button>
+  </view>
+  <paid-ride id="paidRide"
+    wx:elif="{{order}}"
+    status-text="{{statusText}}"
+    order="{{order}}"
+    trip="{{tripDisplay}}"
+    passengers="{{passengerRows}}"
+    total="{{total}}"
+    created="{{created}}"
+    local="{{local}}"
+    contact="{{contactDisplay}}"
+    phone="{{phone}}"
+    fares="{{ticketRows}}"
+    fare="{{fare}}"
+    action-error="{{actionError}}"
+    bind:rebook="rebook"
+    bind:refunds="refunds"
+    bind:suspension="suspension"
+    bind:corrections="corrections"
+    bind:care="care"
+    bind:tickets="tickets"
+    bind:recover="recover"
+    bind:orders="orders"
+    bind:home="home"
+  >
+    <view wx:if="{{order.suspension}}" class="booking-actions">
+      <view>{{order.suspension.message}}</view>
+    </view>
+    <view wx:if="{{order.status === 'SUBMITTED' || order.status === 'REVIEW'}}" class="booking-actions">
+      <view wx:if="{{order.status === 'SUBMITTED' && order.reservation}}">{{remainingText}}</view>
+      <view wx:if="{{reviewSeatNotice}}">{{reviewSeatNotice}}</view>
+      <view wx:if="{{order.status === 'REVIEW' && order.paymentStatus === 'PAID'}}">已收款，暂未出票。请勿重复付款。</view>
+      <view wx:elif="{{paymentNotice && !local}}">{{paymentNotice}}</view>
+      <view wx:if="{{canPay && refundNotice}}">{{refundNotice}}</view>
+      <view wx:if="{{queryNotice}}">{{queryNotice}}</view>
+      <button wx:if="{{canPay}}" class="primary-button btn-primary" bindtap="pay" loading="{{busy}}" disabled="{{busy}}">
+        {{order.paymentMode === 'LOCAL_SIMULATION' ? '模拟支付（不扣款）' : '微信支付'}} ¥{{total}}
+      </button>
+      <button wx:if="{{canCancel}}" class="order-link" bindtap="cancelOrder" disabled="{{busy}}">
+        {{order.closeReason ? '继续核对取消结果' : '取消未付款订单'}}
+      </button>
+      <button class="order-link" bindtap="recover" disabled="{{busy}}">
+        查询订单状态
+      </button>
+    </view>
+  </paid-ride>
+</view>
+
+<refund-rules mode="{{refundRulesMode}}" bind:close="closeRefundRules" />

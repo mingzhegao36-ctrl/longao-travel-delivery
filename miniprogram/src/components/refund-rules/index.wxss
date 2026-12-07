@@ -1,0 +1,56 @@
+.rules-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+  background: rgba(16, 24, 40, 0.48);
+}
+.rules-dialog {
+  width: 100%;
+  max-width: 680rpx;
+  padding: 32rpx;
+  border-radius: 24rpx;
+  background: #fff;
+  color: #263345;
+  box-sizing: border-box;
+}
+.rules-title {
+  margin-bottom: 24rpx;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+.rules-content {
+  height: 58vh;
+}
+.rules-heading {
+  margin: 20rpx 0 12rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.rules-line {
+  margin-bottom: 18rpx;
+  font-size: 26rpx;
+  line-height: 1.7;
+}
+.rules-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+.rules-actions button {
+  flex: 1;
+  margin: 0;
+  font-size: 28rpx;
+  border-radius: 12rpx;
+}
+.rules-close {
+  background: #f1f4f8;
+  color: #344054;
+}
+.rules-contact {
+  background: #2463d6;
+  color: #fff;
+}

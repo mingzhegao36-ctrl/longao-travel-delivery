@@ -1,0 +1,15 @@
+@import "../fulfillment/index.wxss";
+.selected  {
+  border: 2rpx solid var(--brand);
+  background: var(--brand-soft);
+}
+.small  {
+  color: var(--muted);
+  font-size: var(--type-note, 26rpx);
+  overflow-wrap: anywhere;
+}
+
+.selected {
+  border: 3rpx solid var(--brand-primary);
+  background: var(--bg-surface);
+}

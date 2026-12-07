@@ -1,0 +1,60 @@
+<view class="bus-flow calendar-page ui-page">
+  <view wx:if="{{loading}}" class="empty-box ui-state-card">正在加载日历</view>
+  <view wx:elif="{{error}}" class="error-box ui-state-card">
+    {{error}}
+    <button class="soft-button btn-primary" bindtap="load">
+      重新加载
+    </button>
+  </view>
+  <block wx:else>
+    <view class="calendar">
+      <view class="month-bar">
+        <view class="month-side">
+          <button class="btn-icon month-control" data-delta="-1" bindtap="moveMonth" disabled="{{!previousEnabled}}" aria-label="上个月">
+            ‹
+          </button>
+        </view>
+        <text class="month-label">{{monthLabel}}</text>
+        <view class="month-side month-next">
+          <button class="btn-icon month-control" data-delta="1" bindtap="moveMonth" disabled="{{!nextEnabled}}" aria-label="下个月">
+            ›
+          </button>
+          <button class="btn-compact month-control today-button" bindtap="today">
+            今日
+          </button>
+        </view>
+      </view>
+      <view class="weekdays">
+        <text wx:for="{{weekdays}}" wx:key="*this">{{item}}</text>
+      </view>
+      <view class="calendar-grid">
+        <button
+          wx:for="{{cells}}"
+          wx:key="key"
+          data-date="{{item.value}}"
+          bindtap="pick"
+          disabled="{{!item.enabled}}"
+          class="calendar-day {{item.value === selected ? 'selected' : ''}}"
+        >
+          <text>{{item.day}}</text>
+          <text class="day-price">{{item.price}}</text>
+        </button>
+      </view>
+      <view class="presale-note">当前预售至 {{endDate}}</view>
+    </view>
+    <view class="calendar-footer">
+      <text>{{pricesLoading ? '票价查询中…' : '区间成人票价'}}</text>
+      <button class="btn-compact" bindtap="load" disabled="{{pricesLoading}}">
+        刷新票价
+      </button>
+    </view>
+    <button
+      class="btn-primary"
+      bindtap="confirm"
+      disabled="{{loading || error || !selected || selected < today || selected > endDate
+        || month + '-01' > endDate || prices[selected] === '无班次'}}"
+    >
+      {{choosingDate ? '确认日期' : '确定修改'}}
+    </button>
+  </block>
+</view>

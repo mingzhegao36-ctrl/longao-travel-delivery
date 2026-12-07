@@ -1,0 +1,138 @@
+<page-meta page-style="{{stationSheet ? 'overflow: hidden;' : ''}}" />
+<view class="b-home plan2 {{compact ? 'compact' : ''}} ui-page">
+  <scroll-view class="scroll" scroll-y="{{true}}" show-scrollbar="{{false}}">
+    <view class="home-banner" style="height: max(540rpx, calc({{headerHeight}}px + 360rpx));">
+      <image class="hero-picture" src="{{bannerPicture || '/assets/home/' + background + '.jpg'}}" mode="aspectFill" />
+      <view class="hero-shade" />
+      <view class="brand" style="top: {{logoTop}}px;">
+        <image class="logo" src="/assets/brand/longao-logo.png" mode="aspectFit" />
+        <text class="brand-name">龙奥出行</text>
+      </view>
+      <view wx:if="{{busVisible}}" class="hero-caption" style="top: {{headerHeight}}px;">
+        <text>{{busTitle}}</text>
+      </view>
+    </view>
+    <view wx:if="{{busVisible}}" class="query-card">
+      <view class="query-stops">
+        <button
+          class="query-station"
+          hover-class="tap-feedback"
+          data-field="from"
+          bindtap="openQuickSheet"
+          aria-label="选择上车站"
+        >
+          <text class="query-label">上车站 ▾</text>
+          <text class="query-value">{{quickRoute ? quickRoute.fromName : '选择上车站'}}</text>
+        </button>
+        <button
+          wx:if="{{reverseRoute}}"
+          class="query-arrow"
+          hover-class="tap-feedback"
+          bindtap="swapQuickStations"
+          aria-label="切换往返方向"
+        >
+          ⇄
+        </button>
+        <view wx:else class="query-arrow" aria-hidden="true">→</view>
+        <button
+          class="query-station destination"
+          hover-class="tap-feedback"
+          data-field="to"
+          bindtap="openQuickSheet"
+          aria-label="选择下车站"
+        >
+          <text class="query-label">下车站 ▾</text>
+          <text class="query-value">{{quickRoute ? quickRoute.toName : '选择下车站'}}</text>
+        </button>
+      </view>
+      <button class="query-date" hover-class="tap-feedback" bindtap="chooseQuickDate" aria-label="选择出发日期">
+        <view class="date-value">
+          <text>{{selectedDate}}</text>
+          <text class="date-week">{{weekday}}</text>
+        </view>
+        <text class="query-label">选择日期 ›</text>
+      </button>
+      <button class="btn-primary" disabled="{{recommendationsLoading}}" bindtap="queryTickets">
+        查询车票
+      </button>
+    </view>
+    <view wx:if="{{shortcuts.length}}" class="more" aria-label="快捷服务">
+      <view wx:for="{{shortcuts}}" wx:key="key"
+        class="shortcut {{item.key === 'bus' || item.key === 'rental' || item.key === 'charter' || item.key === 'freight' ? 'core' : ''}}"
+        hover-class="tap-feedback"
+        data-key="{{item.key}}" bindtap="openEntry" role="button" aria-label="{{item.title}}">
+        <view class="shortcut-icon-wrap">
+          <image class="shortcut-icon" mode="aspectFit" src="{{item.picture || '/assets/icons/' + item.icon + '.svg'}}" />
+        </view>
+        <text class="shortcut-label">{{item.title}}</text>
+      </view>
+    </view>
+    <view wx:if="{{busVisible}}" class="home-section">
+      <view class="mine-heading"><text class="section-title">热门直通车</text></view>
+      <view wx:if="{{recommendationsLoading}}" class="section-note">正在加载线路</view>
+      <view wx:elif="{{recommendationsError}}" class="section-note">
+        线路暂时无法加载
+        <button class="orders-link" bindtap="retryRecommendations">重新加载</button>
+      </view>
+      <view wx:elif="{{!recommendations.length}}" class="section-note">暂无可推荐线路</view>
+      <view wx:for="{{recommendations}}" wx:key="id" class="recommend-row"
+        data-key="{{item.entry}}" bindtap="openEntry" role="button" aria-label="{{item.name}}" hover-class="tap-feedback">
+        <view class="recommend-route">
+          <text>{{item.name}}</text>
+          <text class="recommend-date">最近发车 {{item.nextDate}}</text>
+        </view>
+        <text class="recommend-arrow">›</text>
+      </view>
+    </view>
+    <view class="home-section mine">
+      <view class="mine-heading">
+        <text class="section-title">我的行程</text>
+        <button class="orders-link" bindtap="orders">查看全部订单 ›</button>
+      </view>
+      <view wx:if="{{journey}}" class="journey-summary">
+        <text class="journey-tag">即将出发</text>
+        <view class="mine-title">{{journey.title}}</view>
+        <view class="mine-detail">{{journey.passengerCount}} 位乘客</view>
+        <button class="orders-link" bindtap="tickets">查看乘车凭证 ›</button>
+      </view>
+      <view wx:elif="{{journeyError}}" class="section-note journey-error">{{journeyError}}</view>
+      <button wx:elif="{{!loggedIn}}" class="login-link" bindtap="login">登录查看行程 ›</button>
+      <view wx:else class="section-note">暂无即将出发的行程</view>
+    </view>
+  </scroll-view>
+</view>
+
+<view wx:if="{{stationSheet}}" class="station-overlay ui-page">
+  <view class="station-backdrop" bindtap="closeQuickSheet" catchtouchmove="stopSheetTouch" />
+  <view
+    class="station-sheet"
+    role="dialog"
+    aria-modal="true"
+    aria-label="{{stationSheet === 'from' ? '选择上车站' : '选择下车站'}}"
+  >
+    <view class="sheet-handle" />
+    <view class="sheet-heading">
+      <text>{{stationSheet === 'from' ? '选择上车站' : '选择下车站'}}</text>
+      <button class="btn-icon sheet-close" bindtap="closeQuickSheet" aria-label="关闭站点选择">
+        ×
+      </button>
+    </view>
+    <scroll-view
+      class="station-options"
+      scroll-y="{{true}}"
+      style="height: {{(stationSheet === 'from' ? fromOptions.length : toOptions.length) * 112}}rpx; max-height: 58vh;"
+    >
+      <button
+        wx:for="{{stationSheet === 'from' ? fromOptions : toOptions}}"
+        wx:key="id"
+        class="station-option {{item.id === (stationSheet === 'from' ? quickRoute.fromId : quickRoute.toId) ? 'is-selected' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="chooseQuickOption"
+      >
+        <view class="option-name">{{item.name}}</view>
+      </button>
+    </scroll-view>
+  </view>
+</view>
+
+<refund-rules mode="{{refundRulesMode}}" bind:close="closeRefundRules" />

@@ -1,0 +1,5 @@
+<button wx:if="{{needsLogin}}" class="phone-action" bindtap="login" disabled="{{disabled || busy}}">登录后继续</button>
+<button wx:elif="{{!profile && error}}" class="phone-action" bindtap="retry" disabled="{{disabled || busy}}">重新读取</button>
+<button wx:elif="{{profile.hasBoundPhone && !replace}}" class="phone-action" bindtap="fill" disabled="{{disabled || busy}}" loading="{{busy}}">填入绑定号</button>
+<button wx:else class="phone-action" open-type="getPhoneNumber" bindgetphonenumber="bindPhone" disabled="{{disabled || busy || !profile}}" loading="{{busy}}">{{label}}</button>
+<view wx:if="{{error}}" class="phone-error">{{error}}</view>

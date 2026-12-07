@@ -1,0 +1,159 @@
+<view class="access-screen ui-page">
+  <view class="notice">仅更正同一乘客，不允许换人。需线上客服核验；上车站发车前且尚未检票才能生效。不收纠错服务费。补款截止为上车站发车时刻，不另设 15 分钟；退差价进度与更正状态分别显示。</view>
+  <view wx:if="{{error}}" class="error-box ui-state-card">{{error}}</view>
+  <button wx:if="{{needsLogin}}" bindtap="login" class="btn-secondary">
+    登录
+  </button>
+  <button bindtap="load" disabled="{{busy || loading}}" class="btn-secondary">
+    刷新
+  </button>
+  <view wx:if="{{pending}}" class="panel ui-state-card">
+    <view>有一笔提交结果待核对，请先查询。</view>
+    <button bindtap="recover" disabled="{{busy}}" class="btn-primary">
+      查询原纠错申请
+    </button>
+  </view>
+  <view wx:if="{{board.user && !pending}}" class="panel ui-state-card">
+    <view class="panel-title">选择原订单乘客</view>
+    <view wx:if="{{!tickets.length}}">请从已付款订单进入申请。</view>
+    <button bindtap="orders" class="btn-secondary">
+      查看我的订单
+    </button>
+    <button
+      wx:for="{{tickets}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      bindtap="choose"
+      disabled="{{busy || item.unavailable}}"
+      class="btn-secondary"
+    >
+      {{item.person.name}} · {{item.person.documentNumberMasked}} {{item.unavailable}}
+    </button>
+  </view>
+  <view wx:if="{{selected}}" class="panel">
+    <view class="panel-title">更正为</view>
+    <input
+      class="field"
+      data-field="name"
+      value="{{name}}"
+      bindinput="input"
+      placeholder="姓名"
+      maxlength="40"
+      disabled="{{busy || pending}}"
+    />
+    <picker range="{{documentLabels}}" value="{{documentIndex}}" bindchange="document" disabled="{{busy || pending}}">
+      <view class="field">{{documentLabels[documentIndex]}}</view>
+    </picker>
+    <input
+      class="field"
+      data-field="documentNumber"
+      value="{{documentNumber}}"
+      bindinput="input"
+      placeholder="新证件号码；同类型留空保留原号码"
+      maxlength="40"
+      disabled="{{busy || pending}}"
+    />
+    <input
+      wx:if="{{documentIndex !== 0}}"
+      class="field"
+      data-field="birthDate"
+      value="{{birthDate}}"
+      bindinput="input"
+      placeholder="出生日期 YYYY-MM-DD"
+      maxlength="10"
+      disabled="{{busy || pending}}"
+    />
+    <view wx:else>居民身份证出生日期由号码重新解析。</view>
+    <input
+      class="field"
+      data-field="reason"
+      value="{{reason}}"
+      bindinput="input"
+      placeholder="纠错原因；请勿填写完整证件号码"
+      maxlength="200"
+      disabled="{{busy || pending}}"
+    />
+    <button bindtap="quote" disabled="{{busy || pending}}" class="btn-secondary">
+      核对资料与原价差额
+    </button>
+    <block wx:if="{{quote}}">
+      <view>出生日期：{{quote.proposed.birthDate}}</view>
+      <view>{{quote.differenceFen === 0 ? '无票价差额' : (quote.differenceFen > 0 ? '预计补款 ¥' + delta : '预计退差价 ¥' + delta)}}</view>
+      <view wx:if="{{quote.needsCoordination}}" class="error-box ui-state-card">陪同资格不足，需客服协调。</view>
+      <button bindtap="submit" disabled="{{busy || pending}}" class="btn-secondary">
+        确认提交客服核验
+      </button>
+    </block>
+  </view>
+  <view wx:if="{{detail}}" class="panel">
+    <view class="state">{{detailState}}</view>
+    <view>原资料：{{detail.before.name}} · {{detail.before.documentNumberMasked}} · {{detail.before.birthDate}}</view>
+    <view>申请更正：{{detail.proposed.name}} · {{detail.proposed.documentNumberMasked}} · {{detail.proposed.birthDate}}</view>
+    <view>原因：{{detail.reason}}</view>
+    <view>更正截止（北京时间）：{{detailDeadline}}</view>
+    <view>{{detail.differenceFen === 0 ? '无票价差额' : (detail.differenceFen > 0 ? '待补差价 ¥' + delta : '待退差价 ¥' + delta)}}</view>
+    <view wx:if="{{detail.state !== 'APPLIED'}}" class="notice">尚未更正，该乘客暂停检票。原订单及座位保留；不会自动退款或取消。补款结果未知先查原单；到期未付或实际迟付转客服，不自动退票。</view>
+    <view wx:else>本次更正已生效；原购票快照及账号资料保留，票券展示更正后的姓名。</view>
+    <view wx:if="{{detail.reviewedBy}}">
+      审核人：{{detail.reviewedBy}}
+      <view>核验依据：{{detail.evidenceSummary}}</view>
+      <view>审核说明：{{detail.reviewReason}}</view>
+    </view>
+    <view wx:if="{{detail.money}}" class="notice">
+      <view>
+        {{detail.money.kind === 'PAYMENT' ? '补款' : '退差价'}}：{{detail.money.state === 'PAID' ? '已确认收款' : detail.money.state === 'SUCCEEDED' ? '已确认退款成功' : detail.money.state === 'CLOSED' ? '已确认未付并关单，转客服' : detail.money.state === 'REVIEW' ? '异常待人工核对' : '结果待核对'}}
+      </view>
+      <view wx:if="{{detail.money.error}}">{{detail.money.error}}</view>
+      <view wx:if="{{detail.money.kind === 'REFUND' && detail.money.state !== 'SUCCEEDED'}}">更正已生效；差价尚未确认退回，暂不可再次纠错或普通退票。不延长检票时间。</view>
+    </view>
+    <button bindtap="refreshDetail" disabled="{{busy}}" class="btn-secondary">
+      查询原申请与资金结果
+    </button>
+    <button wx:if="{{board.user && detail.state === 'AWAITING_PAYMENT'}}" bindtap="pay" disabled="{{busy}}" class="btn-secondary">
+      本地模拟补款 ¥{{delta}}（不扣款）
+    </button>
+    <button
+      wx:if="{{board.canExecute && detail.money.kind === 'REFUND' && detail.money.state !== 'SUCCEEDED'}}"
+      bindtap="refund"
+      disabled="{{busy}}"
+      class="btn-secondary"
+    >
+      本地模拟退差价成功（不退款）
+    </button>
+    <block wx:if="{{board.canReview && detail.state !== 'APPLIED' && !detail.money}}">
+      <textarea
+        class="field"
+        data-field="evidenceSummary"
+        value="{{evidenceSummary}}"
+        bindinput="input"
+        placeholder="核验依据摘要，不录入完整证件号码或照片"
+        maxlength="600"
+        disabled="{{busy || uncertainReview}}"
+      />
+      <input
+        class="field"
+        data-field="reviewReason"
+        value="{{reviewReason}}"
+        bindinput="input"
+        placeholder="审核说明"
+        maxlength="200"
+        disabled="{{busy || uncertainReview}}"
+      />
+      <button data-same="yes" bindtap="review" disabled="{{busy || uncertainReview}}" class="btn-secondary">
+        已核实同一人，校验后处理
+      </button>
+      <button data-same="no" bindtap="review" disabled="{{busy || uncertainReview}}" class="btn-secondary">
+        尚无法核实，保留待核实
+      </button>
+    </block>
+    <view wx:for="{{events}}" wx:key="index" class="record">
+      {{item.actor_id}} · {{item.action === 'REQUESTED' ? '提交纠错' : item.action === 'APPLIED' ? '更正生效' : '记录核验'}} · {{item.created_at}}
+    </view>
+  </view>
+  <view class="panel">
+    <view class="panel-title">纠错记录</view>
+    <button wx:for="{{rows}}" wx:key="id" data-id="{{item.id}}" bindtap="open" disabled="{{busy || pending}}" class="btn-secondary">
+      {{item.proposed.name}} · {{item.stateText}}
+    </button>
+  </view>
+</view>

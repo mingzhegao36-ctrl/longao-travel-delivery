@@ -1,0 +1,65 @@
+page {
+  background: #F4F6FA;
+  color: #1E293B;
+}
+.confirm-page {
+  padding-bottom: calc(40rpx + env(safe-area-inset-bottom));
+}
+.intro {
+  padding: 40rpx 32rpx;
+  background: linear-gradient(180deg, #EDF4FF, #FFFFFF);
+}
+.title {
+  font-size: 38rpx;
+  font-weight: 600;
+  margin-bottom: 16rpx;
+}
+.subtitle {
+  font-size: 26rpx;
+  color: #475569;
+}
+.form-section {
+  margin-top: 20rpx;
+  padding: 0 32rpx;
+  background: #FFFFFF;
+}
+.field {
+  padding: 24rpx 0;
+  border-top: 1rpx solid #ECEFF5;
+}
+.label {
+  display: block;
+  margin-bottom: 16rpx;
+  color: #475569;
+  font-size: 26rpx;
+}
+.field input {
+  width: 100%;
+  font-size: 28rpx;
+  height: 56rpx;
+}
+.retry-action {
+  width: auto;
+  margin: 0;
+  padding: 12rpx 0 12rpx 16rpx;
+  background: transparent;
+  color: #2463D6;
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+.retry-action::after {
+  border: 0;
+}
+.status {
+  padding: 24rpx 32rpx;
+  font-size: 26rpx;
+  line-height: 1.5;
+  color: #475569;
+  overflow-wrap: break-word;
+}
+.main-action {
+  margin: 32rpx;
+  width: calc(100% - 64rpx);
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #2463D6, #1B4FB3);
+}

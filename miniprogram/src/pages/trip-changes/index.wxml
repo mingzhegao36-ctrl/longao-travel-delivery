@@ -1,0 +1,116 @@
+<view class="access-page ui-page">
+  <view class="demo-banner">意向可修改，未回复不视为同意；登记不等于改票或退款。</view>
+  <button wx:if="{{needsLogin}}" bindtap="login" class="btn-secondary">
+    登录或切换账号
+  </button>
+  <view wx:if="{{error}}" class="error-box ui-state-card">{{error}}</view>
+  <view wx:if="{{notice}}" class="panel">{{notice}}</view>
+  <button bindtap="load" disabled="{{busy || loading}}" class="btn-secondary">
+    刷新记录
+  </button>
+  <button wx:if="{{hasPending}}" bindtap="retry" disabled="{{busy || !ready}}" class="btn-secondary">
+    重试原请求
+  </button>
+  <view wx:if="{{draftReason}}" class="panel">
+    <view class="panel-title">待提交的已保存草稿</view>
+    <view>{{draftReason}}</view>
+    <view wx:for="{{draftChanges}}" wx:key="key" class="diff-item">{{item.label}}：{{item.before}} → {{item.after}}</view>
+    <button bindtap="submit" disabled="{{busy || hasPending || !ready}}" class="btn-secondary">
+      提交调度审批
+    </button>
+  </view>
+  <view wx:for="{{items}}" wx:key="id" class="panel">
+    <view>{{item.reason}}</view>
+    <view>{{item.statusText}}{{item.stale ? ' · 基线已变化，须重新拟稿' : ''}}</view>
+    <button data-id="{{item.id}}" bindtap="select" disabled="{{busy || hasPending}}" class="btn-secondary">
+      查看方案和进度
+    </button>
+  </view>
+  <view wx:if="{{ready && !items.length}}" class="panel">暂无可查看的调整记录</view>
+  <view wx:if="{{selected}}" class="panel">
+    <button wx:if="{{role === 'ADMIN'}}" bindtap="prepare" disabled="{{busy || hasPending}}" class="btn-secondary">
+      协调结果与执行前复核
+    </button>
+    <view class="panel-title">{{selected.statusText}}</view>
+    <view class="warning">{{selected.notice}}</view>
+    <view wx:if="{{selected.stale}}" class="error-box ui-state-card">班次、订单或乘客清单已变化，旧方案暂不能通过或回应，请联系运营重新拟稿。</view>
+    <view wx:for="{{selected.changes}}" wx:key="key" class="diff-item">
+      <view>{{item.label}}</view>
+      <view>原：{{item.before}}</view>
+      <view>拟：{{item.after}}</view>
+    </view>
+    <block wx:if="{{selected.canReview || selected.canCancel}}">
+      <textarea placeholder="审核或撤回说明（必填）" value="{{note}}" maxlength="200" bindinput="note" disabled="{{busy || hasPending}}" />
+      <button
+        wx:if="{{selected.canReview}}"
+        data-decision="APPROVE"
+        bindtap="review"
+        disabled="{{busy || hasPending || selected.stale}}"
+        class="btn-secondary"
+      >
+        通过，开放意向登记
+      </button>
+      <button
+        wx:if="{{selected.canReview}}"
+        data-decision="REJECT"
+        bindtap="review"
+        disabled="{{busy || hasPending}}"
+        class="btn-secondary"
+      >
+        驳回方案
+      </button>
+      <button wx:if="{{selected.canCancel}}" bindtap="cancel" disabled="{{busy || hasPending}}" class="btn-secondary">
+        撤回本次调整
+      </button>
+    </block>
+    <view wx:if="{{selected.counts}}" class="small-note">
+      共{{selected.counts.total}}位；未回应{{selected.counts.pending}}，愿意{{selected.counts.accepted}}，协调{{selected.counts.contact}}，希望退票{{selected.counts.refundRequested}}
+    </view>
+    <checkbox-group wx:if="{{role === 'USER'}}" bindchange="acknowledge">
+      <label>
+        <checkbox color="#2463D6" value="yes" checked="{{acknowledged}}" disabled="{{busy || hasPending}}"/>
+        我作为订票账号，已逐位核对乘客意向；选择不代表已改票或已退款。
+      </label>
+    </checkbox-group>
+    <view wx:for="{{selected.recipients}}" wx:key="id" class="diff-item">
+      <view>{{item.orderNo}} · {{item.label}}</view>
+      <view>{{item.from}} → {{item.to}}</view>
+      <view>{{item.choiceText}}</view>
+      <view class="small-note">登记截止（北京时间）：{{item.untilText}}</view>
+      <block wx:if="{{role === 'USER' && item.canRespond}}">
+        <button
+          wx:if="{{item.canAccept}}"
+          data-id="{{item.id}}"
+          data-choice="ACCEPT"
+          bindtap="choose"
+          disabled="{{busy || hasPending || !acknowledged}}"
+          class="btn-secondary"
+        >
+          愿意按方案出行
+        </button>
+        <button
+          data-id="{{item.id}}"
+          data-choice="CONTACT"
+          bindtap="choose"
+          disabled="{{busy || hasPending || !acknowledged}}"
+          class="btn-secondary"
+        >
+          需要协调
+        </button>
+        <button
+          data-id="{{item.id}}"
+          data-choice="REFUND_REQUEST"
+          bindtap="choose"
+          disabled="{{busy || hasPending || !acknowledged}}"
+          class="btn-secondary"
+        >
+          希望退票（仅登记意向）
+        </button>
+      </block>
+    </view>
+    <view class="panel-title">处理记录</view>
+    <view wx:for="{{selected.events}}" wx:key="index" class="small-note">
+      {{item.at}} · {{item.note}}{{item.choice ? ' · ' + item.choice : ''}}
+    </view>
+  </view>
+</view>

@@ -1,0 +1,25 @@
+<view class="bus-flow ui-page">
+  <view wx:if="{{loading}}" class="empty-box ui-state-card">正在加载线路</view>
+  <view wx:elif="{{error}}" class="error-box ui-state-card">
+    {{error}}
+    <button class="soft-button btn-primary" bindtap="load">
+      重新加载
+    </button>
+  </view>
+  <view wx:elif="{{!routes.length}}" class="empty-box ui-state-card">暂无可用线路</view>
+  <view wx:else class="route-list">
+    <button wx:for="{{routes}}" wx:key="id" class="route-row" data-id="{{item.id}}" bindtap="openRoute">
+      <image src="/assets/icons/bus.svg" mode="aspectFit" class="route-icon" />
+      <view class="route-info">
+        <text class="route-name">{{item.name}}</text>
+        <view class="route-meta">
+          <text class="route-status">
+            {{item.bookingEnabled === false || item.bookingAccess === 'CLOSED' ? '暂停售票' : item.bookingAccess === 'PUBLIC' ? '开放售票' : '查看线路'}}
+          </text>
+          <text>{{item.tripCount}} 个班次</text>
+        </view>
+      </view>
+      <text class="route-arrow">›</text>
+    </button>
+  </view>
+</view>

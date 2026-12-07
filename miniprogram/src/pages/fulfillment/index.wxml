@@ -1,0 +1,52 @@
+<view class="page ui-page">
+  <view class="card">
+    <view class="muted">承运确认、司机报告和公司完成确认分别留痕。未处理异常会阻止服务完成。</view>
+    <button bindtap="dispatch" class="btn-secondary">
+      查看派单与异常报告
+    </button>
+    <button bindtap="load" disabled="{{busy}}" class="btn-secondary">
+      刷新
+    </button>
+  </view>
+  <view wx:if="{{error}}" class="card error ui-state-card">{{error}}</view>
+  <button wx:if="{{needsLogin}}" bindtap="login" class="btn-secondary">
+    登录
+  </button>
+  <view wx:if="{{loading}}">正在加载…</view>
+  <view wx:for="{{rows}}" wx:key="tripId" class="card">
+    <view class="title">{{item.routeName}}</view>
+    <view>{{item.label}}</view>
+    <view class="muted">{{item.departure}} — {{item.arrival}}</view>
+    <view class="muted">{{item.note}}</view>
+    <view wx:for="{{item.reports}}" wx:for-item="report" wx:key="id" class="muted" selectable>
+      报告 {{report.id}} · {{report.status}} · {{report.note}}
+    </view>
+    <view wx:for="{{item.incidents}}" wx:for-item="incident" wx:key="id" class="muted" selectable>
+      事件 {{incident.id}} · {{incident.state}} · {{incident.reason}}
+    </view>
+    <button data-id="{{item.tripId}}" disabled="{{busy || item.suspended}}" bindtap="choose" class="btn-secondary">
+      办理此任务
+    </button>
+  </view>
+  <view wx:if="{{board && !rows.length && !loading}}" class="card">暂无属于当前账号的派单任务。</view>
+  <view wx:if="{{selected}}" class="card">
+    <view class="title">{{selected.routeName}}</view>
+    <picker range="{{actionLabels}}" value="{{actionIndex}}" bindchange="pick">
+      <view class="field">{{actionLabels[actionIndex]}} ›</view>
+    </picker>
+    <picker
+      wx:if="{{actions[actionIndex] === 'RESOLVE_INCIDENT'}}"
+      range="{{outcomes}}"
+      value="{{outcomeIndex}}"
+      data-key="outcomeIndex"
+      bindchange="pick"
+    >
+      <view class="field">{{outcomes[outcomeIndex]}} ›</view>
+    </picker>
+    <input class="field" placeholder="异常报告或事件编号（处理异常时填写）" value="{{reportId}}" data-key="reportId" bindinput="input"/>
+    <textarea class="field" placeholder="实际经办、验收或异常处理摘要" value="{{note}}" data-key="note" bindinput="input" maxlength="300"/>
+    <button loading="{{busy}}" disabled="{{busy}}" bindtap="act" class="btn-secondary">
+      确认提交
+    </button>
+  </view>
+</view>

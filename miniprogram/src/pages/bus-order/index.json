@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "订单详情",
+  "navigationBarBackgroundColor": "#FFFFFF",
+  "navigationBarTextStyle": "black",
+  "usingComponents": {
+    "paid-ride": "/components/paid-ride/index",
+    "refund-rules": "/components/refund-rules/index"
+  }
+}

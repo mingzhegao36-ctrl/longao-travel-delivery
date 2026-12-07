@@ -1,0 +1,12 @@
+@import "../../styles/access.wxss";
+.title  {
+  margin-bottom: 16rpx;
+  color: var(--ink);
+  font-size: var(--type-title, 30rpx);
+  font-weight: 600;
+}
+.muted  {
+  color: var(--muted);
+  font-size: var(--type-note, 26rpx);
+  line-height: 1.8;
+}

@@ -1,0 +1,51 @@
+@import "../../styles/customer-list.wxss";
+
+page {
+  background: var(--bg-canvas);
+}
+.customer-page {
+  box-sizing: border-box;
+  padding: 0 0 calc(32rpx + env(safe-area-inset-bottom));
+}
+.customer-list {
+  padding: 0 34rpx;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg-surface);
+  box-shadow: none;
+}
+.customer-page .customer-row {
+  position: relative;
+  min-height: 100rpx;
+  padding: 22rpx 0;
+  border-bottom: 1rpx solid var(--border-line);
+  background: transparent;
+  font-weight: 500;
+}
+.customer-row:last-child {
+  border-bottom: 0;
+}
+.customer-page.ui-page button.logout {
+  display: flex;
+  position: relative;
+  inset: auto;
+  width: auto;
+  margin: 24rpx auto;
+  min-height: 72rpx;
+  padding: 12rpx 24rpx;
+  border: 1rpx solid var(--border-line);
+  border-radius: 16rpx;
+  background: var(--bg-surface);
+  box-shadow: none;
+  font-size: 28rpx;
+  color: var(--color-danger);
+}
+.customer-page button::after {
+  display: none;
+  pointer-events: none;
+}
+.customer-page.ui-page button.login-button {
+  background: var(--brand-gradient);
+  color: var(--bg-surface);
+}
+

@@ -1,0 +1,29 @@
+<view class="confirm-page">
+  <view class="intro">
+    <view class="title">员工身份确认</view>
+    <text class="subtitle">填写本人收到的申请编号与确认凭证</text>
+  </view>
+  <view wx:if="{{loading}}" class="status">正在加载</view>
+  <view wx:elif="{{error}}" class="status">
+    <text>{{error}}</text>
+    <button class="retry-action" bindtap="load">重试</button>
+  </view>
+  <button wx:elif="{{!profile}}" class="btn-primary main-action" bindtap="login">登录并继续</button>
+  <view wx:elif="{{profile.role !== 'USER' || profile.demo}}" class="status">
+    请使用本人微信用户身份登录后确认
+  </view>
+  <block wx:else>
+    <view class="form-section">
+      <view class="field">
+        <text class="label">申请编号</text>
+        <input value="{{requestId}}" bindinput="requestInput" maxlength="36" disabled="{{ownerBusy}}" placeholder="填写申请编号" />
+      </view>
+      <view class="field">
+        <text class="label">确认凭证</text>
+        <input value="{{proofNonce}}" bindinput="nonceInput" password maxlength="43" disabled="{{ownerBusy}}" placeholder="填写本人收到的凭证" />
+      </view>
+    </view>
+    <view wx:if="{{ownerMessage}}" class="status" role="status">{{ownerMessage}}</view>
+    <button class="btn-primary main-action" bindtap="confirmOwner" loading="{{ownerBusy}}" disabled="{{ownerBusy}}">确认是本人操作</button>
+  </block>
+</view>

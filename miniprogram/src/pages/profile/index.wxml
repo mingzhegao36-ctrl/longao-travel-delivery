@@ -1,0 +1,79 @@
+<view class="customer-profile ui-page">
+  <view class="profile-hero">
+    <button class="profile-person" bindtap="personal" aria-label="个人信息" wx:if="{{profile}}">
+      <image wx:if="{{profile.avatarUrl}}" class="customer-avatar" src="{{profile.avatarUrl}}" mode="aspectFill" />
+      <view wx:else class="customer-avatar">
+        <image src="/assets/customer/person.svg" />
+      </view>
+      <view class="customer-name">{{profile.nickname || profile.name}}</view>
+    </button>
+    <button wx:else class="profile-person" bindtap="login" disabled="{{loading}}">
+      <view class="customer-avatar">
+        <image src="/assets/customer/person.svg" />
+      </view>
+      <text class="customer-name">{{loading ? '正在加载' : '点击登录'}}</text>
+    </button>
+    <button class="settings-button" bindtap="settings" aria-label="设置">
+      <image src="/assets/customer/settings.svg" />
+    </button>
+  </view>
+  <view wx:if="{{error}}" class="profile-error ui-state-card">
+    <text>{{error}}</text>
+    <button bindtap="load" class="btn-primary">
+      重新加载
+    </button>
+  </view>
+  <view wx:if="{{profile && (canBindDriver || hasDriverRole)}}" class="service-group">
+    <button wx:if="{{hasDriverRole}}" class="service-row" bindtap="enterDriver" disabled="{{driverBusy}}">
+      <image class="service-icon" src="/assets/customer/person.svg" />
+      <text class="service-title">司机工作台</text>
+      <text class="service-arrow">›</text>
+    </button>
+    <button wx:else class="service-row" bindtap="showDriverInvite" disabled="{{driverBusy}}">
+      <image class="service-icon" src="/assets/customer/person.svg" />
+      <text class="service-title">绑定司机身份</text>
+      <text class="service-arrow">›</text>
+    </button>
+    <view wx:if="{{bindDriver && canBindDriver}}" class="driver-invite">
+      <input placeholder="输入司机邀请码" maxlength="24" value="{{inviteCode}}" bindinput="editInvite" disabled="{{driverBusy}}" />
+      <button
+        open-type="getPhoneNumber"
+        bindgetphonenumber="verifyDriverPhone"
+        disabled="{{!inviteReady || driverBusy}}"
+        class="btn-primary"
+      >
+        {{driverBusy ? '正在绑定' : '验证手机号并绑定'}}
+      </button>
+    </view>
+    <text wx:if="{{driverMessage}}" class="driver-note">{{driverMessage}}</text>
+  </view>
+  <view class="service-group common-group">
+    <button
+      wx:for="{{commonServices}}"
+      wx:key="key"
+      class="service-row"
+      data-key="{{item.key}}"
+      bindtap="openService"
+      hover-class="row-pressed"
+    >
+      <image class="service-icon" src="/assets/customer/{{item.icon}}.svg" />
+      <text class="service-title">{{item.title}}</text>
+      <text class="service-arrow">›</text>
+    </button>
+  </view>
+  <view class="service-group">
+    <button
+      wx:for="{{customerServices}}"
+      wx:key="key"
+      class="service-row"
+      data-key="{{item.key}}"
+      bindtap="openService"
+      hover-class="row-pressed"
+    >
+      <image class="service-icon" src="/assets/customer/{{item.icon}}.svg" />
+      <text class="service-title">{{item.title}}</text>
+      <text class="service-arrow">›</text>
+    </button>
+  </view>
+</view>
+<privacy-popup />
