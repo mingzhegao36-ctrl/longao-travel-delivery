@@ -34,6 +34,7 @@
   overflow-wrap: anywhere;
 }
 .route-meta {
+  line-height: 1.4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -43,6 +44,9 @@
   color: var(--text-secondary);
 }
 .route-status {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.2;
   padding: 6rpx 14rpx;
   background: var(--bg-surface-low);
   color: var(--brand-primary);

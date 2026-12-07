@@ -54,7 +54,7 @@ export default function ManageFleet() {
       await load();
       setMessage({ tone: 'info', text: '车辆已保存，排班约束同步生效。' });
     } catch (err) {
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500) clearPending(entry);
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408) clearPending(entry);
       throw err;
     }
   }
@@ -63,20 +63,8 @@ export default function ManageFleet() {
     const value = await api.request<{ items: History[]; next: string | null }>('/admin/fleet/' + id + '/history?' + new URLSearchParams({ ...(before ? { before } : {}) }));
     setHistory(old => ({ id, items: before && old?.id === id ? [...old.items, ...value.items] : value.items, next: value.next }));
   }
-  return <>
-    <BusinessHeading title="车辆管理" description="维护车辆资料与保养时段，排班同步核对车辆状态和容量。">
-      <button className={primaryButton} disabled={busy || !!pending} onClick={() => { setForm(fresh()); setReason('新增车辆档案'); }}>新增车辆</button>
-    </BusinessHeading>
-    <div className={panel + ' mb-6 flex flex-wrap gap-3'}>
-      <input aria-label="搜索车辆" className={field + ' flex-1'} placeholder="搜索车牌或车辆名称" value={filter} onChange={event => setFilter(event.target.value)} />
-      <button className={secondaryButton} disabled={busy} onClick={() => void run(load)}>刷新</button>
-      <Link className={secondaryButton} to="/admin/schedules">班次安排</Link>
-    </div>
-    {message && <StatusBanner tone={message.tone} className="mb-5">{message.text}</StatusBanner>}
-    {pending && <div className={panel + ' mb-5'}>
-      <p>上次车辆保存结果待核对。放弃核对将解锁操作并刷新车辆列表。</p>
-      <div className="mt-3 flex flex-wrap gap-3">
-        <button className={secondaryButton} disabled={busy} onClick={() => void run(async () => {
+  const recoveryActions = pending && <div className="mt-3 flex flex-wrap gap-3">
+        <button type="button" className={secondaryButton} disabled={busy} onClick={() => void run(async () => {
           try {
             await api.request('/admin/fleet/results/' + pending.key);
           } catch (err) {
@@ -89,11 +77,24 @@ export default function ManageFleet() {
           await load();
           setMessage({ tone: 'info', text: '已找回原保存结果。' });
         })}>核对并恢复原保存</button>
-        <button className={secondaryButton} disabled={busy} onClick={() => {
+        <button type="button" className={secondaryButton} disabled={busy} onClick={() => {
           clearPending();
           void run(load);
         }}>放弃并解锁</button>
-      </div>
+      </div>;
+  return <>
+    <BusinessHeading title="车辆管理" description="维护车辆资料与保养时段，排班同步核对车辆状态和容量。">
+      <button className={primaryButton} disabled={busy || !!pending} onClick={() => { setForm(fresh()); setReason('新增车辆档案'); }}>新增车辆</button>
+    </BusinessHeading>
+    <div className={panel + ' mb-6 flex flex-wrap gap-3'}>
+      <input aria-label="搜索车辆" className={field + ' flex-1'} placeholder="搜索车牌或车辆名称" value={filter} onChange={event => setFilter(event.target.value)} />
+      <button className={secondaryButton} disabled={busy} onClick={() => void run(load)}>刷新</button>
+      <Link className={secondaryButton} to="/admin/schedules">班次安排</Link>
+    </div>
+    {message && <StatusBanner tone={message.tone} className="mb-5">{message.text}</StatusBanner>}
+    {pending && <div className={panel + ' mb-5'}>
+      <p>上次车辆保存结果待核对。放弃核对将解锁操作并刷新车辆列表。</p>
+      {recoveryActions}
     </div>}
     <BusinessTable headings={['车辆 / 车牌', '座位', '里程', '状态', '保养时段', '操作']} empty={!rows.length ? '暂无车辆档案，可按现有班次车牌登记。' : undefined}>
       {rows.filter(row => (row.name + row.plate).includes(filter)).map(row => <tr key={row.id}>
@@ -106,10 +107,10 @@ export default function ManageFleet() {
         </div></td>
       </tr>)}
     </BusinessTable>
-    {form && <BusinessModal title={form.id ? '维护车辆' : '新增车辆'} close={() => { if (!busy) setForm(undefined); }}>
+    {form && <BusinessModal title={form.id ? '维护车辆' : '新增车辆'} close={() => { if (!busy && !pending) setForm(undefined); }}>
       <form className="space-y-5" onSubmit={event => {
         event.preventDefault();
-        if (pending) return;
+        if (busy || pending) return;
         const entry = { key: crypto.randomUUID(), body: { ...(form.id ? { id: form.id } : {}), item: form, reason: reason.trim() } };
         persist(entry);
         void run(() => submit(entry));
@@ -133,7 +134,7 @@ export default function ManageFleet() {
           <button className={primaryButton}>保存车辆</button>
         </fieldset>
         {message && <StatusBanner tone={message.tone}>{message.text}</StatusBanner>}
-        {pending && <p>关闭此窗口后，可选择「核对并恢复原保存」或「放弃并解锁」。</p>}
+        {recoveryActions}
       </form>
     </BusinessModal>}
     {history && <BusinessModal title="车辆维护历史" close={() => setHistory(undefined)}>

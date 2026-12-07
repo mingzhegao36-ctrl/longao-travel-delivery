@@ -167,6 +167,7 @@
   display: block;
   margin-top: 4rpx;
   font-size: 40rpx;
+  line-height: 1.25;
   font-weight: 700;
   color: var(--color-price);
   overflow-wrap: anywhere;

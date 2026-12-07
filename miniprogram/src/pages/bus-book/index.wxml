@@ -171,9 +171,7 @@
       <view class="action-dock">
         <view class="dock-summary">
           应付合计
-          <text class="dock-total {{!selectedCount || (!quoteLoading && !quote) ? 'dock-placeholder' : ''}}">
-            {{!selectedCount ? '请选择乘车人' : quoteLoading ? '计算中' : quote ? '¥' + total : '待核对'}}
-          </text>
+          <text class="dock-total {{!selectedCount || (!quoteLoading && !quote) ? 'dock-placeholder' : ''}}">{{!selectedCount ? '请选择乘车人' : quoteLoading ? '计算中' : quote ? '¥' + total : '待核对'}}</text>
         </view>
         <button wx:if="{{successId}}" class="primary-button btn-primary" bindtap="openResult">
           已提交，查看订单

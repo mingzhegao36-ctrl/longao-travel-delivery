@@ -120,10 +120,14 @@ export default function LongaoOrders() {
         <td className="font-mono font-semibold">{row.orderNo}</td>
         <td>{row.routeName}<small className="mt-1 block tabular-nums text-on-surface-variant">{chinaTime(row.departureAt)}</small></td>
         <td className="tabular-nums">{row.passengerCount}</td>
-        <td className="font-semibold tabular-nums">{money(row.amountDueFen)}</td>
+        <td className="font-semibold tabular-nums">{money(row.amountDueFen)}
+          {row.refundedFen > 0 && <small className="mt-1 block text-on-surface-variant">已退 {money(row.refundedFen)}</small>}</td>
         <td><div className="flex flex-wrap gap-1.5">
           <StatusBadge state={row.status} dot>{status(row.status)}</StatusBadge>
           <StatusBadge state={row.paymentStatus}>{status(row.paymentStatus)}</StatusBadge>
+          {row.refundedFen > 0 && <StatusBadge tone="info">
+            {(row.amountDueFen > 0 && row.refundedFen >= row.amountDueFen) || row.inventoryStatus === 'RELEASED' ? '已全退' : '部分已退'}
+          </StatusBadge>}
         </div></td>
         <td><button className={actionLinkButton} disabled={busy} onClick={() => void open(row.id)}>查看详情</button></td>
       </tr>)}

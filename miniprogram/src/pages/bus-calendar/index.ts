@@ -3,6 +3,19 @@ import { price, type PublicRoute, type RouteList } from '../../utils/catalog';
 import { dateChoices, intervalOpen, type QueryTrip } from '../../utils/bus-query';
 import { calendarCells, type CalendarCell } from '../../utils/bus-calendar';
 
+function dayFareLabel(trips: QueryTrip[]): string {
+  if (!trips.length) return '无班次';
+  if (trips.every(trip => trip.salesPaused)) return '暂停新售';
+  const open = trips.filter(trip => !trip.salesPaused && trip.bookingEnabled !== false);
+  if (!open.length) return trips.some(trip => trip.salesPaused) ? '暂无可售' : '暂未开售';
+  if (open.every(trip => trip.remaining === 0)) {
+    return open.length === trips.length ? '已售罄' : '暂无可售';
+  }
+  const fares = open.filter(trip => Number.isSafeInteger(trip.remaining) && (trip.remaining ?? 0) > 0)
+    .map(trip => trip.fareFen).filter(fare => Number.isSafeInteger(fare) && fare >= 0);
+  return fares.length ? '¥' + price(Math.min(...fares)) + (new Set(fares).size > 1 ? '起' : '') : '待查询';
+}
+
 function lastBrowseMonth(today: string, endDate: string): string {
   const [year, month] = today.split('-').map(Number);
   const nextYear = new Date(Date.UTC(year + 1, month - 1, 1)).toISOString().slice(0, 7);
@@ -129,10 +142,7 @@ Page({
               response.route.stations.findIndex(item => item.id === this._fromId),
               response.route.stations.findIndex(item => item.id === this._toId));
           if (!validRoute) throw new Error('区间已调整');
-          const fares = response.trips.map(trip => trip.fareFen)
-            .filter(fare => Number.isSafeInteger(fare) && fare >= 0);
-          label = response.trips.length === 0 ? '无班次' : !fares.length ? '待查询'
-            : '¥' + price(Math.min(...fares)) + (new Set(fares).size > 1 ? '起' : '');
+          label = dayFareLabel(response.trips);
         } catch {
           // Keep failed dates distinct from days with no trips; retry reloads the calendar.
           label = '查询失败';

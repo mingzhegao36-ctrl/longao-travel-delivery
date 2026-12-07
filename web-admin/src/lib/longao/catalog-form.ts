@@ -1,9 +1,10 @@
-import type { Catalog, CatalogItem, Kind } from './types';
+import type { Catalog, CatalogItem, Kind, StopTime } from './types';
 
 export function blankCatalogForm() {
-  return { id: '', version: 0, enabled: false, salesPaused: false, vehiclePlate: '', name: '', address: '', guidance: '', latitude: '', longitude: '',
+  return { id: '', version: 0, enabled: true, salesPaused: false, vehiclePlate: '', name: '', address: '', guidance: '', latitude: '', longitude: '',
     stationIds: [] as string[], fares: [] as { fromId: string; toId: string; yuan: string }[],
-    routeId: '', capacity: 1, fare: '0.00', hiddenFromPublic: false, publicBookingEnabled: false,
+    routeId: '', capacity: 45, fare: '0.00', hiddenFromPublic: false, publicBookingEnabled: true,
+    originalTimes: [] as StopTime[],
     times: [] as { stationId: string; arrivalAt: string; departureAt: string }[] };
 }
 export type CatalogForm = ReturnType<typeof blankCatalogForm>;
@@ -15,12 +16,19 @@ export function yuanToFen(value: string) {
 export function localTime(value: string) {
   return new Date(Date.parse(value) + 28800000).toISOString().slice(0, 16);
 }
+function editedStopTime(value: string) {
+  const timestamp = value + ':00+08:00';
+  if (!Number.isFinite(Date.parse(timestamp)) || localTime(timestamp) !== value) {
+    throw new Error('请填写有效的北京时间，精确到分钟。');
+  }
+  return timestamp;
+}
 export function editCatalog(item?: CatalogItem, catalog?: Catalog): CatalogForm {
   const form = blankCatalogForm();
   if (!item) return form;
   Object.assign(form, { id: item.id, version: item.version, enabled: item.enabled, salesPaused: item.salesPaused === true });
   if ('name' in item) form.name = item.name;
-  if ('address' in item) Object.assign(form, { address: item.address, guidance: item.guidance,
+  if (!('stationIds' in item) && !('routeId' in item)) Object.assign(form, { address: item.address ?? '', guidance: item.guidance ?? '',
     latitude: item.latitude === undefined ? '' : String(item.latitude),
     longitude: item.longitude === undefined ? '' : String(item.longitude) });
   if ('stationIds' in item) {
@@ -35,6 +43,7 @@ export function editCatalog(item?: CatalogItem, catalog?: Catalog): CatalogForm 
     Object.assign(form, { routeId: item.routeId, vehiclePlate: item.vehiclePlate || '', capacity: item.capacity, fare: (item.fareFen / 100).toFixed(2) });
     const stationIds = catalog?.routes.find(route => route.id === item.routeId)?.stationIds
       ?? (item.stopTimes || []).map(stop => stop.stationId);
+    form.originalTimes = item.stopTimes || [];
     form.times = stationIds.map(stationId => {
       const stop = item.stopTimes?.find(time => time.stationId === stationId);
       return { stationId, arrivalAt: stop?.arrivalAt ? localTime(stop.arrivalAt) : '',
@@ -70,10 +79,28 @@ export function catalogPayload(kind: Kind, form: CatalogForm, catalog: Catalog) 
   const route = catalog.routes.find(r => r.id === form.routeId);
   if (!route || form.times.length !== route.stationIds.length) throw new Error('请选择线路并填写全部站点时刻。');
   if (form.times.some(t => !t.arrivalAt || !t.departureAt)) throw new Error('每个站点都需要到站和发车时刻。');
-  return { ...base, routeId: form.routeId, vehiclePlate: form.vehiclePlate.trim(), capacity: form.capacity, fareFen: form.id ? yuanToFen(form.fare) : (route.intervalFares.find(fare => fare.fareFen > 0)?.fareFen ?? 0),
-    stopTimes: form.times.map(t => ({
-      stationId: t.stationId, arrivalAt: t.arrivalAt + ':00+08:00', departureAt: t.departureAt + ':00+08:00',
-    })) };
+  const stopTimes = form.times.map((t, i) => {
+    if (t.stationId !== route.stationIds[i]) throw new Error('线路站序已变化，请重新核对时刻。');
+    const original = form.originalTimes.find(stop => stop.stationId === t.stationId);
+    const first = i === 0, last = i === form.times.length - 1;
+    const arrivalUnchanged = original && t.arrivalAt === localTime(original.arrivalAt);
+    const departureUnchanged = original && t.departureAt === localTime(original.departureAt);
+    if (original && (first ? departureUnchanged : last ? arrivalUnchanged : arrivalUnchanged && departureUnchanged)) return original;
+    return {
+      stationId: t.stationId,
+      arrivalAt: !first && arrivalUnchanged ? original.arrivalAt : editedStopTime(first ? t.departureAt : t.arrivalAt),
+      departureAt: !last && departureUnchanged ? original.departureAt : editedStopTime(last ? t.arrivalAt : t.departureAt),
+    };
+  });
+  let previousDeparture = -Infinity;
+  for (const stop of stopTimes) {
+    const arrival = Date.parse(stop.arrivalAt), departure = Date.parse(stop.departureAt);
+    if (!Number.isFinite(arrival) || !Number.isFinite(departure) || arrival > departure || arrival <= previousDeparture)
+      throw new Error('到站不能晚于本站发车，下一站到达须晚于上一站发车。');
+    previousDeparture = departure;
+  }
+  return { ...base, routeId: form.routeId, vehiclePlate: form.vehiclePlate.trim(), capacity: form.capacity,
+    fareFen: form.id ? yuanToFen(form.fare) : (route.intervalFares.find(fare => fare.fareFen > 0)?.fareFen ?? 0), stopTimes };
 }
 
 export function coordinatePayload(latitude: string, longitude: string) {

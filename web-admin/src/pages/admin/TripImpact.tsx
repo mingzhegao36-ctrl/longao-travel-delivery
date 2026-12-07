@@ -52,7 +52,7 @@ export default function TripImpact({ trip, updated }: { trip: Trip; updated: () 
       await updated();
       setMessage('整班停运已登记，请在退款管理核对后续退款。');
     } catch (err) {
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408) {
         clear(entry);
         setConfirmed(false);
         setSuspension(undefined);

@@ -13,9 +13,7 @@
       <view class="route-info">
         <text class="route-name">{{item.name}}</text>
         <view class="route-meta">
-          <text class="route-status">
-            {{item.bookingEnabled === false || item.bookingAccess === 'CLOSED' ? '暂停售票' : item.bookingAccess === 'PUBLIC' ? '开放售票' : '查看线路'}}
-          </text>
+          <text class="route-status">{{item.bookingEnabled === false || item.bookingAccess === 'CLOSED' ? '暂停售票' : item.bookingAccess === 'PUBLIC' ? '开放售票' : '查看线路'}}</text>
           <text>{{item.tripCount}} 个班次</text>
         </view>
       </view>

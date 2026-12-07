@@ -11,6 +11,8 @@ export interface Station {
 }
 export interface Fare { fromId: string; toId: string; fareFen: number }
 export interface Route {
+  available?: boolean;
+  deleted?: boolean;
   publicBookingEnabled?: boolean;
   hiddenFromPublic?: boolean;
   salesPaused?: boolean;
@@ -127,11 +129,12 @@ export interface Refund {
   manualReviewReason?: string;
   executedBy?: string;
   missingAt?: number;
-  kind?: 'UNTICKETED_PAYMENT' | 'TRIP_SUSPENSION' | 'SUSPENSION_FEE_RETURN' | 'REBOOKING' | 'JOURNEY_CARE';
+  kind?: 'UNTICKETED_PAYMENT' | 'TRIP_SUSPENSION' | 'SUSPENSION_FEE_RETURN' | 'ADMIN_FEE_RETURN' | 'REBOOKING' | 'JOURNEY_CARE';
   providerState?: 'CLOSED' | 'ABNORMAL' | 'PROCESSING' | 'SUCCESS';
   replacedAttempts?: { closedAt: string; replacedAt: string; actor: string; reason: string }[];
 }
 export interface RefundDetail {
+  feeReturn?: { lines: RefundLine[]; children: Pick<Refund, 'id' | 'state' | 'amountFen'>[] };
   canWaiveRefundFee?: boolean;
   refund: Refund;
   originalPaidFen: number;
@@ -165,6 +168,8 @@ const labels: Record<string, string> = {
 };
 // Display labels for order history. New server actions are shown verbatim until translated.
 const orderEventLabels: Record<string, string> = {
+  FEE_RETURN_APPROVED: '核准补退手续费',
+  FEE_RETURN_RECEIPT_RECORDED: '登记微信已退手续费',
   SUBMITTED_AND_HELD: '创建订单并预留座位',
   WECHAT_PREPAY_PREPARED: '已准备微信支付',
   WECHAT_PAID_TICKETS_ISSUED: '支付成功并出票',
@@ -213,6 +218,7 @@ export function refundKindLabel(kind?: string) {
   const names: Record<string, string> = {
     UNTICKETED_PAYMENT: '已收款未出票，原款退回',
     TRIP_SUSPENSION: '公司停运，全额退款',
+    ADMIN_FEE_RETURN: '补退手续费',
     SUSPENSION_FEE_RETURN: '公司停运，补退已扣手续费',
     REBOOKING: '改签原票退款',
     JOURNEY_CARE: '途中异常售后退款',

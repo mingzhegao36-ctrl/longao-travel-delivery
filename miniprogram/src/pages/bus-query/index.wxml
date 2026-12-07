@@ -60,10 +60,7 @@
       </view>
       <view class="trip-price">
         <text class="fare">¥{{item.fare}}</text>
-        <text class="remaining">
-          {{item.salesPaused ? '暂停新售' : !bookingEnabled || item.bookingEnabled === false ? '暂未开售'
-            : item.remaining === 0 ? '已售罄' : item.remaining > 0 ? '余票：' + item.remaining : '余票待确认'}}
-        </text>
+        <text class="remaining">{{item.salesPaused ? '暂停新售' : !bookingEnabled || item.bookingEnabled === false ? '暂未开售' : item.remaining === 0 ? '已售罄' : item.remaining > 0 ? '余票：' + item.remaining : '余票待确认'}}</text>
       </view>
     </button>
   </block>

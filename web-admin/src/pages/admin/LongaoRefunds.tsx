@@ -1,3 +1,4 @@
+import FeeReturnPanel from './FeeReturnPanel';
 import { customRefundFen, adminRefundLabel, executionAction, reasonError } from '@/lib/longao/refund-form';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -159,7 +160,7 @@ export default function LongaoRefunds() {
       </tr>)}
     </BusinessTable>
     {next && <button className={secondaryButton + ' mt-5'} disabled={busy || uncertain} onClick={() => void load(next)}>加载更多</button>}
-    {detail && <BusinessModal title="退款申请" close={() => { if (!busy && !pendingAction.current && !uncertain) { setDetail(undefined); setConfirmation(undefined); } }}>
+    {detail && <BusinessModal title={detail.refund.kind === 'ADMIN_FEE_RETURN' ? '手续费补退单' : '退款申请'} close={() => { if (!busy && !pendingAction.current && !uncertain) { setDetail(undefined); setConfirmation(undefined); } }}>
       <p>{detail.refund.orderNo || detail.refund.orderId} · {status(detail.refund.state)}</p>
       <div className="grid gap-4 sm:grid-cols-3">{[['原付款', detail.originalPaidFen], ['本次退款', detail.refund.amountFen], ['已退金额', detail.succeededFen]].map(([label, amount]) => <div key={label} className={panel}><p className="text-sm text-on-surface-variant">{label}</p><p className="mt-3 text-2xl font-semibold tabular-nums">{money(Number(amount))}</p></div>)}</div>
       {adminRefundLabel(detail.refund.feePolicy) && <p className="rounded-xl bg-primary/10 p-4 font-semibold text-primary">{adminRefundLabel(detail.refund.feePolicy)} · {detail.refund.lines.length} 张 · 手续费 {money(detail.refund.feeFen)}</p>}
@@ -167,12 +168,14 @@ export default function LongaoRefunds() {
       <BusinessTable headings={['票券', '实付', '手续费', '本次退回']}>{detail.refund.lines.map(line => <tr key={line.ticketId} className="whitespace-nowrap tabular-nums"><td>{line.nameMasked}</td><td>{money(line.paidFen)}</td><td>{money(line.feeFen)}</td><td>{money(line.refundFen)}</td></tr>)}</BusinessTable>
       {message && <StatusBanner tone="error">{message}</StatusBanner>}
       {uncertain ? <div className={panel}><StatusBanner>上次提交结果尚未确认，请先查询原退款结果。</StatusBanner><button className={secondaryButton + ' mt-3'} disabled={busy} onClick={() => void run(async () => { update(await currentRequest<RefundDetail>('/admin/refunds/' + detail.refund.id + '/recover', 'POST', {})); setUncertain(false); setConfirmation(undefined); })}>查询原结果</button></div> : <>
+        {detail.feeReturn && !confirmation && <FeeReturnPanel key={detail.refund.id} detail={detail} disabled={busy || refreshRequired}
+          open={id => void run(() => open(id))} submit={(action, body) => void run(() => submit(action, body))} />}
         {refreshRequired && <div className={panel}>
           <StatusBanner>退款记录可能已变化，请刷新申请后重新核对。</StatusBanner>
           <button className={secondaryButton + ' mt-3'} disabled={busy}
             onClick={() => void run(() => open(detail.refund.id))}>刷新申请</button>
         </div>}
-        {(detail.canReview || executionAction(detail) === 'replace-closed') && <label className="block space-y-2 text-sm">
+        {((detail.canReview && ['PENDING', 'COORDINATION'].includes(detail.refund.state)) || executionAction(detail) === 'replace-closed') && <label className="block space-y-2 text-sm">
           处理原因
           <input className={field} type="text" maxLength={200} value={reason} disabled={busy || refreshRequired}
             aria-invalid={!!reason && !!invalidReason}
@@ -221,7 +224,7 @@ export default function LongaoRefunds() {
           onClick={() => void run(prepare)}>核对执行退款</button>}
         {confirmation && <div className="rounded-xl border border-amber-500/50 bg-amber-500/10 p-5">
           <p>确认按上述 {confirmation.refund.lines.length} 张票券原路退回 {money(confirmation.refund.amountFen)}？</p>
-          <p className="mt-2">{adminRefundLabel(confirmation.refund.feePolicy) || '按退票规则退款'} · 手续费 {money(confirmation.refund.feeFen)}</p>
+          <p className="mt-2">{adminRefundLabel(confirmation.refund.feePolicy) || refundKindLabel(confirmation.refund.kind)} · 手续费 {money(confirmation.refund.feeFen)}</p>
           <p className="mt-2 break-words">退款原因：{confirmation.refund.reason}</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <button className={primaryButton} disabled={busy} onClick={() => void run(async () => {

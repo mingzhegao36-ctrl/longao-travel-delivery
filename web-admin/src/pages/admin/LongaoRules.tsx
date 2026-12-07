@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import { useLongaoAuth } from '@/hooks/longao-auth-context';
 import { ApiError } from '@/lib/longao/staff-api';
@@ -23,7 +24,7 @@ export default function LongaoRules() {
   }, [api]);
   useEffect(() => { void load(); }, [load]);
   return <>
-    <BusinessHeading title="售票规则" description="统一设置小程序预售窗口、停售时间与排班上限。"><button className={secondaryButton} disabled={busy} onClick={() => void load()}>重新载入</button></BusinessHeading>
+    <BusinessHeading title="售票规则" description="统一设置小程序预售窗口、停售时间与排班上限。"><div className="flex flex-wrap gap-2"><Link to="/admin/batch-schedules" className={secondaryButton}>去批量排班</Link><button className={secondaryButton} disabled={busy} onClick={() => void load()}>重新载入</button></div></BusinessHeading>
     {message && <StatusBanner tone={message.tone} className="mb-5">{message.text}</StatusBanner>}
     {reloadReason && <StatusBanner tone="error" className="mb-5">{reloadReason}</StatusBanner>}
     {settings && <form className={panel + ' max-w-3xl space-y-6'} onSubmit={async event => {
@@ -54,8 +55,8 @@ export default function LongaoRules() {
       ] as const).map(([key, label, unit, min, max, hint]) => <label key={key}
         className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-outline-variant/40 bg-surface p-4">
         <span><span className="block font-semibold">{label}</span><small className="mt-1 block text-on-surface-variant">{hint}</small></span>
-        <span className="flex items-center gap-3">
-          <input type="number" required min={min} max={max} className={field + ' max-w-32 tabular-nums'}
+        <span className="flex items-center gap-3 whitespace-nowrap">
+          <input type="number" disabled={busy || !!reloadReason} required min={min} max={max} className={field + ' max-w-32 tabular-nums'}
             value={settings[key]} onChange={event => setSettings({ ...settings, [key]: Number(event.target.value) })} />{unit}
         </span>
       </label>)}
