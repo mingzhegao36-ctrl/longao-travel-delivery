@@ -1,8 +1,0 @@
-{
-  "navigationBarTitleText": "登录龙奥出行",
-  "navigationBarBackgroundColor": "#FFFFFF",
-  "navigationBarTextStyle": "black",
-  "usingComponents": {
-    "privacy-popup": "/components/privacy-popup/index"
-  }
-}

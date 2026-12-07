@@ -1,7 +1,0 @@
-{
-  "navigationBarTitleText": "退票退款",
-  "enablePullDownRefresh": true,
-  "usingComponents": {
-    "refund-rules": "/components/refund-rules/index"
-  }
-}

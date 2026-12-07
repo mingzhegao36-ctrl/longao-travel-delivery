@@ -1,7 +1,0 @@
-{
-  "navigationBarTitleText": "添加乘客",
-  "usingComponents": {
-    "privacy-popup": "/components/privacy-popup/index",
-    "phone-fill": "/components/phone-fill/index"
-  }
-}

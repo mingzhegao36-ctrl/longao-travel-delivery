@@ -1,4 +1,0 @@
-@import "../trip-readiness/index.wxss";
-.diff-item  {
-  overflow-wrap:break-word;
-}

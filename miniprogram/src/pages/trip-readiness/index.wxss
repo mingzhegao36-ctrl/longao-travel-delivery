@@ -1,8 +1,0 @@
-@import "../trip-changes/index.wxss";
-.picker-value  {
-  margin-top: 16rpx;
-}
-.panel input  {
-  background: var(--bg-canvas);
-  padding: 20rpx;
-}

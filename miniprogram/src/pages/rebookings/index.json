@@ -1,6 +1,0 @@
-{
-  "navigationBarTitleText": "改票说明",
-  "usingComponents": {
-    "refund-rules": "/components/refund-rules/index"
-  }
-}

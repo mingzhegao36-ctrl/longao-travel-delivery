@@ -1,6 +1,0 @@
-{
-  "navigationBarTitleText": "站点指引",
-  "usingComponents": {
-    "privacy-popup": "/components/privacy-popup/index"
-  }
-}

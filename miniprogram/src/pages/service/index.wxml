@@ -1,6 +1,0 @@
-<view class="page ui-page">
-  <view class="empty ui-state-card">暂未开放预订</view>
-  <button class="button btn-primary" bindtap="goHome">
-    返回首页
-  </button>
-</view>
