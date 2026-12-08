@@ -1,6 +1,6 @@
 # 龙奥出行本地联调版
 
-此分支收录 2026 年 12 月 8 日验收的直通车后台、小程序及 API 更新。已核验的线上发布基线另存于主分支。[线上发布记录](https://github.com/mingzhegao36-ctrl/longao-travel-delivery/tree/66dc40458ca9ffb5ab970cf194f5c75b58857b72)
+此分支收录 2026 年 12 月 8 日验收的直通车后台、小程序及 API 更新。此前已核验的线上版本保存在以下历史提交中。[线上发布记录](https://github.com/mingzhegao36-ctrl/longao-travel-delivery/tree/66dc40458ca9ffb5ab970cf194f5c75b58857b72)
 
 ## 已更新的业务
 
