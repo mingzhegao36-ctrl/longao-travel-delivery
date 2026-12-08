@@ -1,4 +1,4 @@
-import { checkFleetTrip } from './fleet-policy.js';
+import { readFleetVehicles, type FleetVehicle } from './fleet-policy.js';
 import { ConflictException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -14,6 +14,7 @@ export interface ScheduleData {
   routes: Route[];
   stations: Station[];
   trips: Trip[];
+  vehicles?: FleetVehicle[];
 }
 export interface ScheduleHooks {
   before: (tx: SqlExecutor) => Promise<void>;
@@ -27,14 +28,14 @@ export function scheduleData(rows: { kind: string; body: Station | Route | Trip 
   };
 }
 function prepare(command: ScheduleCommand, data: ScheduleData) {
-  const preview = previewSchedule(command.input, data.routes, data.stations, data.trips);
+  const preview = previewSchedule(command.input, data.routes, data.stations, data.trips, Date.now(), data.vehicles);
   if (preview.previewToken !== command.previewToken) throw new ConflictException('预览已变化，请重新预览');
   const route = data.routes.find(route => route.id === command.input.routeId)!;
   const result: ScheduleResult = {
     batchId: command.batchId,
     createdTripIds: [],
     existingTripIds: preview.candidates.filter(row => row.tripId).map(row => row.tripId!),
-    skippedCount: preview.cutoffCount,
+    skippedCount: preview.cutoffCount + preview.conflictCount,
     replayed: false,
   };
   return { preview, route, result };
@@ -85,10 +86,10 @@ export async function cloudSchedulePublish(tx: SqlExecutor, appid: string, data:
   const command = scheduleCommand(value, actor, !receiptBefore);
   const replay = scheduleReplay(receiptBefore, command.requestHash);
   if (replay) return replay;
+  if (command.input.vehiclePlate) data.vehicles = await readFleetVehicles(tx, appid);
   const { preview, route, result } = prepare(command, data);
   for (const candidate of preview.candidates.filter(row => row.status === 'CREATE')) {
     const trip = scheduleTrip(command.input, candidate, route, randomUUID());
-    await checkFleetTrip(tx, appid, trip);
     await tx.query('INSERT INTO cloud_catalog_items(appid,kind,id,body) VALUES($1,$2,$3,$4)',
       [appid, 'trips', trip.id, JSON.stringify(trip)]);
     await tx.query(

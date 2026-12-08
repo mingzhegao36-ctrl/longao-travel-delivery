@@ -1,6 +1,7 @@
 <page-meta page-style="{{stationSheet ? 'overflow: hidden;' : ''}}" />
 <view class="b-home plan2 {{compact ? 'compact' : ''}} ui-page">
-  <scroll-view class="scroll" scroll-y="{{true}}" show-scrollbar="{{false}}">
+  <scroll-view class="scroll" scroll-y="{{true}}" show-scrollbar="{{false}}"
+    refresher-enabled="{{true}}" refresher-triggered="{{homeRefreshing}}" bindrefresherrefresh="refreshHome">
     <view class="home-banner" style="height: max(540rpx, calc({{headerHeight}}px + 360rpx));">
       <image class="hero-picture" src="{{bannerPicture || '/assets/home/' + background + '.jpg'}}" mode="aspectFill" />
       <view class="hero-shade" />
@@ -67,14 +68,12 @@
         <text class="shortcut-label">{{item.title}}</text>
       </view>
     </view>
-    <view wx:if="{{busVisible}}" class="home-section">
+    <view wx:if="{{busVisible && (recommendations.length || recommendationsError)}}" class="home-section">
       <view class="mine-heading"><text class="section-title">热门直通车</text></view>
-      <view wx:if="{{recommendationsLoading}}" class="section-note">正在加载线路</view>
-      <view wx:elif="{{recommendationsError}}" class="section-note">
+      <view wx:if="{{recommendationsError}}" class="section-note">
         线路暂时无法加载
         <button class="orders-link" bindtap="retryRecommendations">重新加载</button>
       </view>
-      <view wx:elif="{{!recommendations.length}}" class="section-note">暂无可推荐线路</view>
       <view wx:for="{{recommendations}}" wx:key="id" class="recommend-row"
         data-key="{{item.entry}}" bindtap="openEntry" role="button" aria-label="{{item.name}}" hover-class="tap-feedback">
         <view class="recommend-route">

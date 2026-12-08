@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, type StaffApi } from '@/lib/longao/staff-api';
-import type { Catalog, Station, Route } from '@/lib/longao/types';
+import type { Catalog, CatalogItem, Kind } from '@/lib/longao/types';
 import { BusinessModal, field, primaryButton, secondaryButton } from '@/components/BusinessUI';
 
 export type DeleteEntry = {
-  key: string; action: 'delete'; kind: 'stations' | 'routes'; target: string; version: number; reason: string;
+  key: string; action: 'delete'; kind: Kind; target: string; version: number; reason: string;
 };
 type Props = {
-  item?: Station | Route; kind: DeleteEntry['kind']; pending?: DeleteEntry; api: StaffApi; storageKey: string;
+  item?: CatalogItem; label?: string; kind: DeleteEntry['kind']; pending?: DeleteEntry; api: StaffApi; storageKey: string;
   persist(entry: DeleteEntry): void; clearPending(expectedKey: string): boolean; close(): void;
   finish(message: string, catalog?: Catalog): void;
 };
 
-export function StationDeleteModal({ item, kind, pending, api, storageKey, persist, clearPending, close, finish }: Props) {
-  const subject = (pending?.kind ?? kind) === 'routes' ? '线路' : '站点';
+export function StationDeleteModal({ item, label, kind, pending, api, storageKey, persist, clearPending, close, finish }: Props) {
+  const subject = { routes: '线路', stations: '站点', trips: '班次' }[pending?.kind ?? kind];
+  const isTrip = subject === '班次';
+  const displayName = label || (item && 'name' in item && item.name) || '当前' + subject;
   const [reason, setReason] = useState(pending?.reason ?? ('清理无效/测试' + subject));
   const [message, setMessage] = useState('');
   const [retry, setRetry] = useState(false);
@@ -84,7 +86,8 @@ export function StationDeleteModal({ item, kind, pending, api, storageKey, persi
     }
   }
   return <BusinessModal title={'删除' + subject} close={() => { if (!lock.current) close(); }}>
-    <p>确认删除{subject}「{item?.name ?? pending?.target}」？{subject === '线路' && '删除后将从列表与排班中永久隐藏，历史订单仍保留原线路名。'}</p>
+    <p>确认删除{subject}「{displayName}」？{subject === '线路' && '删除后将从列表与排班中永久隐藏，历史订单仍保留原线路名。'}</p>
+    {isTrip && <p>确认后将永久删除这条班次记录。线路和站点需分别处理。</p>}
     <label>删除原因<input className={field} maxLength={200} value={reason} disabled={busy || !!pending}
       onChange={event => setReason(event.target.value)} /></label>
     {message && <p role="alert" className="text-error">{message}</p>}

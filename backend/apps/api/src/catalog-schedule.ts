@@ -1,4 +1,7 @@
-import { cutoffBeforeDeparture, presaleEnd, ticketSaleSettings } from './ticket-sale-settings.js';
+import { vehicleConflict } from './trip-window.js';
+import type { FleetVehicle } from './fleet-policy.js';
+import { captureRoute } from './trip-route-plan.js';
+import { cutoffBeforeDeparture, ticketSaleSettings } from './ticket-sale-settings.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Route, Station, Trip } from './catalog.service.js';
@@ -23,7 +26,8 @@ export interface ScheduleCandidate {
   date: string;
   departureAt: string;
   arrivalAt: string;
-  status: 'CREATE' | 'EXISTS' | 'CUTOFF';
+  status: 'CREATE' | 'EXISTS' | 'CUTOFF' | 'CONFLICT';
+  reason?: string;
   tripId?: string;
   existingEnabled?: boolean;
 }
@@ -73,10 +77,10 @@ export function scheduleInput(value: unknown, checkCurrentLimits = true): Schedu
   }
   let dates: string[] | undefined;
   if (raw.dates !== undefined) {
-    if (!Array.isArray(raw.dates) || !raw.dates.length || (checkCurrentLimits && raw.dates.length > ticketSaleSettings().presaleDays)
+    if (!Array.isArray(raw.dates) || !raw.dates.length
       || raw.dates.some(date => !dateValue(date) || date < String(raw.startDate) || date > String(raw.endDate))
       || new Set(raw.dates).size !== raw.dates.length) {
-      throw new BadRequestException('指定日期须在起止范围内，不能重复且须在预售窗口内');
+      throw new BadRequestException('指定日期须在起止范围内，不能重复');
     }
     dates = [...raw.dates].sort() as string[];
   }
@@ -142,34 +146,40 @@ export function scheduleStopTimes(input: ScheduleInput, date: string, departure:
     arrivalAt: timestamp(date, departure, stop.arrivalMinutes),
     departureAt: timestamp(date, departure, stop.departureMinutes) }));
 }
-export function previewSchedule(input: ScheduleInput, routes: Route[], stations: Station[], trips: Trip[], now = Date.now()) {
+export function previewSchedule(input: ScheduleInput, routes: Route[], stations: Station[], trips: Trip[], now = Date.now(), vehicles?: FleetVehicle[]) {
   const today = businessDate(now);
-  if (input.startDate < today || input.endDate > businessDate(presaleEnd(now))) {
-    throw new BadRequestException('发布范围须在当前预售窗口内');
+  if (input.startDate < today) {
+    throw new BadRequestException('排班日期不能早于今天');
   }
   const route = routes.find(route => route.id === input.routeId);
-  if (!route?.enabled || route.deleted || route.stationIds.some(id => !stations.find(stop => stop.id === id)?.enabled)) {
+  if (!route?.enabled || route.deleted || route.hiddenFromPublic || route.salesPaused || route.stationIds.some(id => !stations.find(stop => stop.id === id)?.enabled)) {
     throw new ConflictException('线路及全部站点须已启用');
   }
   validateFares(route.stationIds, route.intervalFares || [], true);
   if (!route.intervalFares?.some(fare => fare.fareFen > 0)) throw new ConflictException('请先配置实际开放区间及票价');
   validateSchedule(route.stationIds, scheduleStopTimes(input, input.startDate, input.departures[0]));
   const candidates: ScheduleCandidate[] = [];
-  for (let day = Date.parse(input.startDate); day <= Date.parse(input.endDate); day += 86400000) {
-    const date = new Date(day).toISOString().slice(0, 10);
-    if (input.dates && !input.dates.includes(date)) continue;
+  let lastArrival = 0;
+  const first = Date.parse(input.startDate);
+  const dates = input.dates ?? Array.from({ length: 1 + (Date.parse(input.endDate) - first) / 86400000 },
+    (_, i) => new Date(first + i * 86400000).toISOString().slice(0, 10));
+  for (const date of dates) {
     for (const departure of input.departures) {
       const stopTimes = scheduleStopTimes(input, date, departure);
       const departureAt = stopTimes[0].departureAt;
-      const existing = trips.filter(trip => !trip.suspension && trip.routeId === route.id
+      const existing = trips.filter(trip => !trip.cancelledAt && !trip.suspension && trip.routeId === route.id
         && Date.parse(trip.departureAt) === Date.parse(departureAt));
       if (existing.length > 1) throw new ConflictException('同一线路发车时刻存在重复班次，请先核对');
       // Once origin boarding has closed, do not create a new trip in the past.
       const cutoff = Date.parse(departureAt) - cutoffBeforeDeparture();
       const prior = existing[0];
       const arrivalAt = prior ? prior.stopTimes?.at(-1)?.arrivalAt ?? '' : stopTimes.at(-1)!.arrivalAt;
+      const reason = vehicleConflict(input.vehiclePlate, input.capacity, departureAt, arrivalAt, trips, vehicles)
+        || (input.vehiclePlate && Date.parse(departureAt) < lastArrival ? '车辆与本批较早班次重叠' : '');
+      const status = prior ? 'EXISTS' : cutoff <= now ? 'CUTOFF' : reason ? 'CONFLICT' : 'CREATE';
+      if (status === 'CREATE') lastArrival = Date.parse(arrivalAt);
       candidates.push({ date, departureAt, arrivalAt,
-        status: existing.length ? 'EXISTS' : cutoff <= now ? 'CUTOFF' : 'CREATE',
+        status, ...(status === 'CONFLICT' ? { reason } : {}),
         ...(prior ? { tripId: prior.id, existingEnabled: prior.enabled } : {}) });
     }
   }
@@ -179,11 +189,12 @@ export function previewSchedule(input: ScheduleInput, routes: Route[], stations:
   return { routeId: route.id, previewToken: scheduleHash(revision), candidates,
     createCount: candidates.filter(item => item.status === 'CREATE').length,
     existingCount: candidates.filter(item => item.status === 'EXISTS').length,
+    conflictCount: candidates.filter(item => item.status === 'CONFLICT').length,
     cutoffCount: candidates.filter(item => item.status === 'CUTOFF').length };
 }
 export function scheduleTrip(input: ScheduleInput, candidate: ScheduleCandidate, route: Route, id: string): Trip {
   const stopTimes = scheduleStopTimes(input, candidate.date, candidate.departureAt.slice(11, 16));
   return { id, version: 1, enabled: true, updatedAt: new Date().toISOString(), routeId: route.id,
-    departureAt: candidate.departureAt, cutoffAt: timestamp(candidate.date, candidate.departureAt.slice(11, 16), -ticketSaleSettings().cutoffMinutes),
+    routePlan: captureRoute(route), departureAt: candidate.departureAt, cutoffAt: timestamp(candidate.date, candidate.departureAt.slice(11, 16), -ticketSaleSettings().cutoffMinutes),
     stopTimes, capacity: input.capacity, fareFen: route.intervalFares!.find(fare => fare.fareFen > 0)!.fareFen, vehiclePlate: input.vehiclePlate };
 }

@@ -81,17 +81,19 @@ for (const status of [408, 503]) test('publish ' + status + ' retains its key un
   }, storage);
   ui.all().find(node => node.type === 'select').props.onChange({ target: { value: 'r' } });
   ui.all().find(n => n.type === 'time-picker').props.onChange(['08:00']);
+  ui.all().find(n => n.type === 'service-calendar').props.onChange(['2096-02-29']);
   ui.button('2小时').props.onClick();
   ui.all().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
   await ui.flush();
-  ui.button('确认发布这 1 个班次').props.onClick();
+  ui.button('生成并开售 1 班').props.onClick();
+  ui.button('确认开售').props.onClick();
   await ui.flush();
   assert.equal(JSON.parse(storage.get('longao.web.schedule.staff')).key, 'fixture-request-key');
   ui.button('放弃并解锁').props.onClick();
   await ui.flush();
   assert.equal(publishes, 1);
   assert.equal(storage.size, 0);
-  assert.equal(ui.button('确认发布这 1 个班次'), undefined);
+  assert.equal(ui.button('生成并开售 1 班'), undefined);
   assert.match(ui.text(ui.render()), /已解锁，可重新预览后发布/);
 });
 

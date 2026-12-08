@@ -1,4 +1,37 @@
-import { price, type PublicRoute } from './catalog';
+import { canBookRoute, price, type PublicRoute, type RouteList } from './catalog';
+
+export interface HomeRouteCard {
+  id: string;
+  name: string;
+  nextDate: string;
+}
+
+export interface FeaturedHomeSettings {
+  featuredRouteIds?: string[];
+  recommendedRouteIds?: string[];
+  recommendedRoutes?: HomeRouteCard[];
+}
+
+export function featuredHomeCards(settings: FeaturedHomeSettings | undefined, directory: RouteList | undefined, local: boolean) {
+  if (!settings?.featuredRouteIds?.length) return [];
+  const selected = settings.featuredRouteIds;
+  // Older APIs return selected IDs without card details. An empty selection always stays empty.
+  const source = settings.recommendedRoutes ?? directory?.routes.filter(route =>
+    route.stations.length > 1 && route.tripCount > 0 && route.bookingAccess === 'PUBLIC'
+    && canBookRoute(local, directory.dataMode, directory.bookingEnabled, route)) ?? [];
+  const byId = new Map(source.map(route => [route.id, route]));
+  const eligible = new Set(settings.recommendedRouteIds ?? selected);
+  const cards: (HomeRouteCard & { entry: string })[] = [];
+  for (const id of new Set(selected)) {
+    const route = byId.get(id);
+    if (route && eligible.has(id)) cards.push({
+      id, name: route.name, nextDate: route.nextDate,
+      entry: '/pages/bus-stations/index?id=' + encodeURIComponent(id),
+    });
+    if (cards.length === 5) break;
+  }
+  return cards;
+}
 
 export interface HomeDestination {
   key: string;

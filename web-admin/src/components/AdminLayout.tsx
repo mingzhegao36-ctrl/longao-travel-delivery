@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { SwiftBusLogo } from '@/components/SwiftBusLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useLongaoAuth } from '@/hooks/longao-auth-context';
-import { businessPages, canOpenBusiness } from '@/lib/longao-business';
+import { businessPages } from '@/lib/longao-business';
 
 export function AdminLayout({ children }: { children: ReactNode }) {
   const { me, signOut, error: sessionError } = useLongaoAuth();
@@ -15,8 +15,8 @@ export function AdminLayout({ children }: { children: ReactNode }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const pages = businessPages.filter(page => canOpenBusiness(me, page.key));
-  const currentPage = pages.find(page => location.pathname.replace(/\/$/, '') === '/admin/' + page.key);
+  const pages = businessPages(me);
+  const currentPage = pages.find(page => location.pathname.replace(/\/$/, '') === page.path);
   const groups = [...new Set(pages.map(page => page.group))];
   async function logout() {
     setBusy(true);
@@ -38,7 +38,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
           <span className="truncate text-sm font-bold lg:text-xl">龙奥出行管理后台</span>
           {currentPage && <span className="flex sm:border-l sm:border-outline-variant/50 sm:pl-3">
-            <span className="whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{currentPage.label}</span>
+            <span className="whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{currentPage.group} › {currentPage.label}</span>
           </span>}
         </div>
       </div>
@@ -65,7 +65,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           <h2 className="mb-3 px-2 text-[10px] font-label-sm tracking-widest text-on-surface-variant">{group}</h2>
           <ul className="space-y-1">
             {pages.filter(page => page.group === group).map(page => {
-              const path = '/admin/' + page.key;
+              const path = page.path;
               const active = location.pathname === path;
               return <li key={page.key}><Link to={path} onClick={() => setMobileOpen(false)} aria-current={active ? 'page' : undefined}
                 className={`flex items-center gap-4 rounded-xl px-4 py-2.5 font-medium transition-colors ${active ? 'bg-primary-container/10 text-primary border-r-4 border-primary' : 'text-on-surface-variant hover:bg-surface-container-high'}`}><AdminPageIcon page={page.key} /><span>{page.label}</span></Link></li>;

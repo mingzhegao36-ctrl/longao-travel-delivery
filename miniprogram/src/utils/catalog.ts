@@ -10,6 +10,7 @@ export interface TripImpact {
   segments:({fromId:string;toId:string;fromName:string;toName:string;capacity:number;occupied:number;remaining:number}[])|null;
 }
 export interface PublicRoute {
+  historicalDirections?: string[][];
   bookingAccess?: 'PUBLIC' | 'TEST_ONLY' | 'CLOSED';
   bookingEnabled?: boolean;
   id: string;
@@ -42,7 +43,7 @@ export function canBookRoute(
 }
 
 export function bookingNotice(dataMode: string | undefined, bookingEnabled: boolean, paymentEnabled?: boolean): string {
-  if (dataMode === 'local-persisted-demo') return '本地演示 · 模拟支付不扣款';
+  if (dataMode === 'local-persisted-demo') return '';
   if (!bookingEnabled) return '暂未开放购票';
   if (paymentEnabled === true) return '';
   if (paymentEnabled === false) return '暂未开放支付';

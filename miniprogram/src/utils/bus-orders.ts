@@ -138,8 +138,7 @@ export function orderStatus(order: PaymentState): string {
     if (order.suspension || order.suspended) return '班次已停运';
     if (order.inventoryStatus === 'RELEASED' || order.remainingSeats === 0) return '已退票';
     if (order.refundedSeats) return '部分已退票';
-    return order.paymentMode === 'LOCAL_SIMULATION'
-      ? '模拟已付款' : '已出票';
+    return '已出票';
   }
   if (order.status === 'CANCELLED') {
     return '已取消';
@@ -177,7 +176,7 @@ export function orderPaymentNotice(order: PaymentState): string {
     return '微信收款已确认，车票待人工核对，请勿重复付款。';
   }
   if (order.paymentMode === 'LOCAL_SIMULATION') {
-    return '本地支付模拟，不调用微信扣款，不用于实际乘车。';
+    return '此支付操作不扣款。';
   }
   if (order.paymentEnabled === true || order.paymentMode === 'WECHAT_PAY' || order.status === 'PAID') {
     return '';

@@ -23,6 +23,7 @@ export interface Session {
   current: boolean;
 }
 export interface Me {
+  shuttleMenu?: { key: string; label: string; path: string }[];
   environment?: string;
   localFixture?: boolean;
   principal: {

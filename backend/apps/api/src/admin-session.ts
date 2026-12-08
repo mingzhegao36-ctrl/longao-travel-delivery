@@ -1,3 +1,4 @@
+import { allowed } from './admin-business-policy.js';
 import { randomUUID } from 'node:crypto';
 import type { SqlExecutor } from './database.service.js';
 import { staffPrincipalByHash } from './staff-identity.js';
@@ -49,11 +50,18 @@ export function sessionView(row: WebSession, current = true) {
     current,
   };
 }
+const shuttleMenu = [
+  { key: 'routes', label: '线路管理', path: '/admin/routes' },
+  { key: 'schedules', label: '班次管理', path: '/admin/schedules' },
+  { key: 'batch-schedules', label: '批量排班', path: '/admin/batch-schedules' },
+] as const;
+
 export function meView(value: Awaited<ReturnType<typeof session>>) {
   const p = value.principal;
   return {
     environment: config().environment,
     localFixture: config().local,
+    shuttleMenu: allowed(p, ['admin.catalog']) ? shuttleMenu : [],
     principal: {
       staffId: p.staff!.staffId, displayName: p.identity.name, role: p.role, grants: p.staff!.grants,
       authVersion: p.staff!.authVersion, permissionsVersion: p.staff!.permissionsVersion,

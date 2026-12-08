@@ -94,7 +94,8 @@ test('route choices retain selected historical ids only and reject archived IDs 
   assert.deepEqual(routeStationChoices(catalog, []), ['a']);
   assert.throws(() => catalogPayload('routes', { ...blankCatalogForm(), enabled: false, stationIds: ['a', 'c'] }, catalog), /已删除/);
   const view = await readFile(new URL('../src/pages/admin/LongaoCatalog.tsx', import.meta.url), 'utf8');
-  assert.match(view, /kind === 'stations' \|\| kind === 'routes'\) &&\s*<button[^>]*disabled=\{busy \|\| !!pending\}[^]*?setDeleting\(item.id\)\}>删除/);
+  assert.match(view, /setDeleting\(selected.id\)/);
+  assert.match(view, /setDeleting\(item.id\)/);
 });
 
 test('retry keeps the exact command across authentication failure until a new session finds the receipt', async () => {
@@ -197,4 +198,30 @@ test('station submit with a 503 and retry with a network failure both retain the
   assert.equal(attempts, 2);
   assert.equal(props.pending, original);
   assert.match(ui.text(ui.render()), /请点「核对删除结果」确认是否已生效。若未查到记录，可用原请求重试。也可直接放弃本次删除并解锁。/);
+});
+
+test('permanent trip removal shows the trip, preserves the request key and recovers its deletion receipt', async () => {
+  const calls = [];
+  const first = await setup(async (...args) => {
+    calls.push(args);
+    throw new ApiError(503, '延迟确认');
+  }, null, 'trips');
+  first.props.label = '直通车 · 2028-02-29 09:00';
+  assert.match(first.ui.text(first.ui.render()), /直通车 · 2028-02-29 09:00/);
+  first.ui.button('确认删除').props.onClick();
+  await first.ui.flush();
+  const entry = first.props.pending;
+  assert.equal(entry.kind, 'trips');
+  assert.equal(calls[0][0], '/admin/catalog/trips/s/delete');
+  assert.deepEqual(structuredClone(calls[0][2]), { version: 7, reason: entry.reason });
+  assert.equal(calls[0][3], entry.key);
+  first.ui.unmount();
+  const restored = await setup(async (...args) => {
+    calls.push(args);
+    return args[0].includes('/results/') ? { result: { deleted: true } } : { trips: [], routes: [], stations: [] };
+  }, entry, 'trips');
+  restored.ui.button('核对删除结果').props.onClick();
+  await restored.ui.flush();
+  assert.equal(calls[1][0], '/admin/catalog/results/' + entry.key + '?action=delete&kind=trips&target=s');
+  assert.deepEqual(restored.results, ['班次已删除']);
 });

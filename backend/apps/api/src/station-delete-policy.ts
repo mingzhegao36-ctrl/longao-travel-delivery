@@ -29,18 +29,13 @@ export function planStationDelete(before: Station | undefined, version: number, 
   if (!before) throw new NotFoundException('站点不存在');
   if (before.deleted) throw new ConflictException('站点已删除');
   if (before.version !== version) throw new ConflictException('站点版本已变化，请刷新目录');
-  const related = routes.filter(r => !r.deleted && r.stationIds.includes(before.id));
-  const online = related.filter(r => r.enabled && !r.hiddenFromPublic);
-  if (online.length) throw new ConflictException('站点仍被在线线路引用：' + online.map(r => r.name).join('、'));
-  const ids = new Set(related.map(r => r.id));
-  const affected = trips.filter(t => ids.has(t.routeId) || t.stopTimes?.some(s => s.stationId === before.id));
+  const related = routes.filter(r => !r.deleted && (r.stationIds.includes(before.id) || r.draft?.stationIds.includes(before.id)));
+  if (related.length) throw new ConflictException('站点仍被线路或草稿引用：' + related.map(r => r.name).join('、'));
+  const affected = trips.filter(t => t.stopTimes?.some(stop => stop.stationId === before.id)
+    || t.routePlan?.stationIds.includes(before.id));
+  if (affected.length) throw new ConflictException('站点仍被历史班次引用' + (affected[0].departureAt ? '：' + affected[0].departureAt : ''));
+  const live: Trip[] = [];
   const now = Date.now();
-  const live = affected.filter(t => !(Date.parse(t.stopTimes?.at(-1)?.arrivalAt ?? '') < now));
-  const scheduled = live.filter(t => t.enabled && !t.suspension);
-  if (scheduled.length) {
-    const names = scheduled.map(t => routes.find(r => r.id === t.routeId)?.name ?? t.routeId);
-    throw new ConflictException('站点仍有未结束的有效班次：' + [...new Set(names)].join('、'));
-  }
   const item: Station = { ...before, enabled: false, deleted: true, version: version + 1,
     updatedAt: new Date(now).toISOString() };
   return { affected, live, item };

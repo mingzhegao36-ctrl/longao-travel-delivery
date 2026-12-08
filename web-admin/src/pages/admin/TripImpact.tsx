@@ -61,7 +61,7 @@ export default function TripImpact({ trip, updated }: { trip: Trip; updated: () 
     }
   }
   return <div className="space-y-5">
-    <p>{chinaTime(trip.departureAt)} · 当前版本 {trip.version}</p>
+    <p>{chinaTime(trip.departureAt)}</p>
     {message && <p role="alert" className="text-error">{message}</p>}
     {impact && <>
       <p className="text-sm text-on-surface-variant">{impact.notice}</p>

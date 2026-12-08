@@ -26,8 +26,10 @@ async function page(storage, request, kind = 'stations') {
   await ui.flush();
   return ui;
 }
+const library = ui => ui.all().find(n => n.type === 'station-library').props;
+const startEdit = ui => library(ui).edit(library(ui).stations[0]);
 async function beginSave(ui) {
-  ui.button('维护').props.onClick();
+  startEdit(ui);
   ui.all().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
   await ui.flush();
   assert.ok(!ui.button('确认保存'));
@@ -52,7 +54,7 @@ for (const outcome of ['success', 'conflict']) {
     next.button('查询原保存结果').props.onClick();
     await next.flush();
     assert.equal(storage.has(storageKey), false);
-    next.button('删除').props.onClick();
+    library(next).remove(library(next).stations[0]);
     const modal = next.all().find(node => node.type === 'station-delete');
     modal.props.persist(newer);
     assert.equal(modal.props.clearPending(saveKey), false);
@@ -90,8 +92,8 @@ test('abandoning after a 503 lookup unlocks station actions without resending th
     if (path === '/admin/catalog') return catalog;
     throw Object.assign(new ApiError(), { status: 503 });
   });
-  const listActions = () => ['＋ 新增站点', '维护', '删除'].map(label => ui.button(label).props.disabled);
-  assert.deepEqual(listActions(), [true, true, true]);
+  const listActions = () => library(ui).busy;
+  assert.deepEqual(listActions(), true);
   assert.match(ui.text(ui.render()), /上一笔站点删除结果尚未核对/);
   ui.button('核对删除结果').props.onClick();
   const modal = await componentHarness(src('pages/admin/StationDeleteModal.tsx'), {
@@ -106,13 +108,13 @@ test('abandoning after a 503 lookup unlocks station actions without resending th
   assert.equal(modal.button(abandon).props.disabled, false);
   assert.equal(modal.button('用原请求重试'), undefined);
   assert.equal(storage.has(storageKey), true);
-  assert.deepEqual(listActions(), [true, true, true]);
+  assert.deepEqual(listActions(), true);
   modal.button(abandon).props.onClick();
   await ui.flush();
   assert.equal(storage.has(storageKey), false);
   assert.equal(ui.all().some(node => node.type === 'station-delete'), false);
   assert.equal(ui.button('核对删除结果'), undefined);
-  assert.deepEqual(listActions(), [false, false, false]);
+  assert.deepEqual(listActions(), false);
   const lookup = '/admin/catalog/results/new-delete?action=delete&kind=stations&target=s';
   assert.deepEqual(calls, [['/admin/catalog', 'GET'], [lookup, 'GET']]);
   modal.unmount();
@@ -127,15 +129,15 @@ for (const entry of [newer, { key: 'save-trip', kind: 'trips', target: 'trip-1' 
       calls.push([path, method]);
       return calls.length === 1 ? catalog : { ...catalog, stations: [{ ...catalog.stations[0], name: '刷新后的站点' }] };
     });
-    const disabled = () => ['＋ 新增站点', '维护', '删除'].map(text => ui.button(text).props.disabled);
-    assert.deepEqual(disabled(), [true, true, true]);
+    const disabled = () => library(ui).busy;
+    assert.deepEqual(disabled(), true);
     const abandon = ui.button('放弃并解锁').props.onClick;
     abandon();
     assert.equal(storage.has(storageKey), false);
     await ui.flush();
-    assert.deepEqual(disabled(), [false, false, false]);
+    assert.deepEqual(disabled(), false);
     assert.equal(ui.button('放弃并解锁'), undefined);
-    assert.match(ui.text(ui.render()), /刷新后的站点/);
+    assert.equal(library(ui).stations[0].name, '刷新后的站点');
     storage.set(storageKey, JSON.stringify({ ...entry, key: 'another-request' }));
     abandon();
     await ui.flush();
@@ -153,8 +155,8 @@ test('route badges distinguish disabled, paused, enabled before sales and open f
     { enabled: true, publicBookingEnabled: true },
   ].map((flags, i) => ({ ...flags, id: String(i), name: '线路' + i, stationIds: [], version: 1 }));
   const ui = await page(new Map(), async () => ({ ...catalog, routes }), 'routes');
-  const rows = ui.all().filter(node => node.type === 'tr');
-  assert.deepEqual(rows.map(row => ui.text(row.props.children[2])), ['停用', '暂停新售', '已启用·未开售', '启用']);
+  const rows = ui.all().filter(node => node.props?.className?.split(' ').includes('route-card'));
+  assert.deepEqual(rows.map(row => ui.text(row).match(/草稿|已下架|已上架/)[0]), ['草稿','已下架','已下架','已上架']);
   ui.unmount();
 });
 
@@ -164,7 +166,7 @@ test('one-step station save shows validation in the editor and submits corrected
     if (method === 'POST') writes.push({ path, body, key });
     return catalog;
   });
-  ui.button('维护').props.onClick();
+  startEdit(ui);
   const latitude = () => ui.all().find(node => node.props.placeholder === '可选，-90 至 90');
   const submit = () => ui.all().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });
   latitude().props.onChange({ target: { value: '92' } });
@@ -189,7 +191,7 @@ for (const kind of ['routes', 'trips']) {
       stationIds: ['a', 'b'], intervalFares: [{ fromId: 'a', toId: 'b', fareFen: 1500 }], publicBookingEnabled: true };
     const stopTimes = route.stationIds.map((stationId, i) => ({ stationId,
       arrivalAt: '2026-12-21T0' + i + ':05:21Z', departureAt: '2026-12-21T0' + i + ':10:53Z' }));
-    const trip = { id: 't', routeId: 'r', enabled: true, version: 3, stopTimes, capacity: 10, fareFen: 1500 };
+    const trip = { id: 't', routeId: 'r', departureAt: stopTimes[0].departureAt, enabled: true, version: 3, stopTimes, capacity: 10, fareFen: 1500 };
     const data = { routes: [route], stations: route.stationIds.map(id => ({ id, name: id, enabled: true })),
       trips: [trip, { ...trip, id: 'suspended', suspension: { confirmedAt: '2026-12-01' } }] };
     const item = data[kind][0];
@@ -198,28 +200,37 @@ for (const kind of ['routes', 'trips']) {
     const ui = await page(new Map(), async (path, method, body, key) => {
       if (method === 'POST') {
         writes.push({ path, body, key });
-        item.enabled = body.item.enabled;
+        Object.assign(item, body.item);
         item.version++;
         return {};
       }
       reads++;
       return data;
     }, kind);
-    for (const [i, action] of ['停用', '启用'].entries()) {
-      assert.equal(ui.all().filter(n => n.type === 'button' && ui.text(n) === action).length, 1);
-      ui.button(action).props.onClick();
+    if (kind === 'trips') {
+      ui.all().find(n => n.type === 'service-calendar').props.onMonth(trip.departureAt.slice(0,7));
+    }
+    for (const [i, action] of (kind === 'routes' ? ['重新上架','下架'] : ['停售','恢复开售']).entries()) {
+      if (kind === 'routes') {
+        ui.button(action).props.onClick();
+        ui.button(i ? '确认下架' : '确认上架').props.onClick();
+      } else {
+        ui.all().find(n => n.type === 'trip-list').props.manage(item);
+        await ui.all().find(n => n.type === 'trip-manager').props.submit(
+          { ...item, salesPaused: !i }, action);
+      }
       await ui.flush();
       const { path, body, key } = writes[i];
       assert.equal(path, '/admin/catalog/' + kind + '/' + item.id);
       assert.ok(key);
       assert.equal(body.item.version, 3 + i);
-      assert.equal(body.item.enabled, action === '启用');
-      assert.equal(body.reason, action + (kind === 'routes' ? '线路' : '班次'));
+      assert.equal(body.item.enabled, true);
       if (kind === 'routes') {
-        assert.equal(body.item.salesPaused, true);
-        assert.equal(body.item.publicBookingEnabled, true);
-        assert.deepEqual(structuredClone(body.item.intervalFares), route.intervalFares);
+        assert.equal(body.item.salesPaused, action === '下架');
+        assert.equal(body.item.publicBookingEnabled, action === '重新上架');
+        assert.deepEqual(structuredClone(body.item.intervalFares), structuredClone(route.intervalFares));
       } else {
+        assert.equal(body.item.salesPaused, action === '停售');
         assert.deepEqual(structuredClone(body.item.stopTimes), stopTimes);
       }
       assert.equal(reads, 2 + i);
@@ -235,7 +246,7 @@ test('408 retains catalog key and draft and exposes both recovery actions inside
     if (method === 'POST') { sentKey = key; throw Object.assign(new ApiError(), { status: 408 }); }
     return catalog;
   });
-  ui.button('维护').props.onClick();
+  startEdit(ui);
   const modal = () => ui.all().find(n => n.type === 'modal');
   ui.all(modal()).find(n => n.type === 'input' && n.props.value === '旧站').props.onChange({ target: { value: '草稿' } });
   ui.all().find(n => n.type === 'form').props.onSubmit({ preventDefault() {} });

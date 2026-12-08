@@ -52,6 +52,7 @@
       <view class="trip-duration">
         <text class="trip-arrow">→</text>
         <text>{{item.duration}}</text>
+        <text wx:if="{{item.routeName}}">{{item.routeName}}</text>
       </view>
       <view class="trip-station">
         <text class="trip-time">{{item.arrivalTime}}</text>

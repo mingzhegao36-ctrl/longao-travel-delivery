@@ -34,6 +34,12 @@ export class AdminBusinessController {
     return this.catalog.result(req, key, kind, target, action);
   }
 
+  @Post('catalog/import/:kind')
+  @Header('Cache-Control', 'no-store')
+  importFile(@Req() req: AdminRequest, @Param('kind') kind: string, @Body() body: unknown) {
+    return this.catalog.importFile(req, kind, body);
+  }
+
   @Post('catalog/schedule/preview')
   @Header('Cache-Control', 'no-store')
   schedulePreview(@Req() req: AdminRequest, @Body() body: unknown) {
@@ -64,6 +70,13 @@ export class AdminBusinessController {
   @Header('Cache-Control', 'no-store')
   deleteRoute(@Req() req: AdminRequest, @Param('id') id: string, @Body() body: unknown) {
     return this.catalog.deleteRoute(req, id, body);
+  }
+
+  @Post('catalog/trips/:id/delete')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  deleteTrip(@Req() req: AdminRequest, @Param('id') id: string, @Body() body: unknown) {
+    return this.catalog.deleteTrip(req, id, body);
   }
 
   @Post('catalog/:kind')

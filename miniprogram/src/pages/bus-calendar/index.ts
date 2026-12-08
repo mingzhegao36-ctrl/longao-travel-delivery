@@ -1,6 +1,6 @@
 import { request, token, message } from '../../utils/session';
 import { price, type PublicRoute, type RouteList } from '../../utils/catalog';
-import { dateChoices, intervalOpen, type QueryTrip } from '../../utils/bus-query';
+import { dateChoices, intervalOpen, servesInterval, type QueryTrip } from '../../utils/bus-query';
 import { calendarCells, type CalendarCell } from '../../utils/bus-calendar';
 
 function dayFareLabel(trips: QueryTrip[]): string {
@@ -25,6 +25,8 @@ function lastBrowseMonth(today: string, endDate: string): string {
 Page({
   _epoch: 0,
   _routeId: '',
+  _allRoutes: false,
+  _routeIds: [] as string[],
   _fromId: '',
   _toId: '',
   _initialDate: '',
@@ -47,6 +49,7 @@ Page({
   },
   onLoad(options: Record<string, string | undefined>) {
     this._routeId = options.id || '';
+    this._allRoutes = options.allRoutes === '1';
     this._fromId = options.fromId || '';
     this._toId = options.toId || '';
     this._initialDate = options.date || '';
@@ -89,6 +92,7 @@ Page({
       const from = route?.stations.findIndex(item => item.id === this._fromId) ?? -1;
       const to = route?.stations.findIndex(item => item.id === this._toId) ?? -1;
       if (!route || !intervalOpen(route, from, to)) throw new Error('售票区间已调整，请返回重选');
+      this._routeIds = this._allRoutes ? result.routes.filter(r => servesInterval(r, this._fromId, this._toId)).map(r => r.id) : [route.id];
       const dates = dateChoices(result.today, result.endDate || result.today);
       if (!dates.length) throw new Error('日期暂不可用，请重试');
       const preferred = this.data.selected || this._initialDate;
@@ -134,15 +138,15 @@ Page({
         try {
           const query = 'date=' + encodeURIComponent(day) + '&from=' + encodeURIComponent(this._fromId)
             + '&to=' + encodeURIComponent(this._toId);
-          const response = await request<{ route: PublicRoute; trips: QueryTrip[] }>(
-            '/catalog/routes/' + encodeURIComponent(this._routeId) + '/trips?' + query,
-          );
-          const validRoute = response.route?.id === this._routeId
-            && intervalOpen(response.route,
-              response.route.stations.findIndex(item => item.id === this._fromId),
-              response.route.stations.findIndex(item => item.id === this._toId));
-          if (!validRoute) throw new Error('区间已调整');
-          label = dayFareLabel(response.trips);
+          const trips: QueryTrip[] = [];
+          for (const id of this._routeIds) {
+            const response = await request<{ route: PublicRoute; trips: QueryTrip[] }>(
+              '/catalog/routes/' + encodeURIComponent(id) + '/trips?' + query,
+            );
+            if (response.route?.id !== id || !servesInterval(response.route, this._fromId, this._toId)) throw new Error('区间已调整');
+            trips.push(...response.trips);
+          }
+          label = dayFareLabel(trips);
         } catch {
           // Keep failed dates distinct from days with no trips; retry reloads the calendar.
           label = '查询失败';
@@ -191,7 +195,7 @@ Page({
         + '&toId=' + encodeURIComponent(this._toId)
         + '&date=' + encodeURIComponent(selected);
       wx.navigateTo({
-        url: '/pages/bus-query/index?' + query,
+        url: '/pages/bus-query/index?' + query + (this._allRoutes ? '&allRoutes=1' : ''),
         events: {
           dateSelected: (value: { date?: string }) => {
             const date = value.date || '';

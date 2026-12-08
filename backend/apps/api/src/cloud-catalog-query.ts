@@ -1,3 +1,4 @@
+import { tripRoute, directoryPlan } from './trip-route-plan.js';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { SqlExecutor } from './database.service.js';
@@ -27,7 +28,9 @@ export async function catalogOverview(executor: SqlExecutor, appid: string, rows
   // Promise.all over every trip can overflow the shared pool's wait queue.
   for (const row of rows.filter(r => r.kind === 'trips')) {
     const trip = row.body as Trip;
-    const route = routes.find(x => x.id === trip.routeId);
+    if (trip.archivedAt) continue;
+    const current = routes.find(x => x.id === trip.routeId);
+    const route = current && tripRoute(current, trip);
     const segmentData = process.env.BUS_ORDER_STORE === 'mysql' && route && includeInventory(trip, route)
       ? { segments: await cloudSegments(executor, appid, trip.id, route.stationIds, trip.capacity) }
       : {};
@@ -42,17 +45,18 @@ export async function catalogOverview(executor: SqlExecutor, appid: string, rows
 type Overview = Awaited<ReturnType<typeof catalogOverview>>;
 function routesFrom(data: Overview) {
   return data.routes.filter(r => r.available && !r.hiddenFromPublic).map(r => {
-    const offers = data.trips.filter(t => t.enabled && !t.salesPaused && t.routeId === r.id)
-      .map(t => ({
-        t, offers: (r.intervalFares || [])
-          .map(f => sale(r.stationIds, t.stopTimes, r.intervalFares, f.fromId, f.toId))
-          .filter(o => o !== null),
-      })).filter(t => t.offers.length);
+    const directory = directoryPlan(r, data.trips);
+    const offers = data.trips.filter(t => t.enabled && !t.salesPaused && !t.suspension && t.routeId === r.id)
+      .map(t => {
+        const plan = tripRoute(r, t);
+        return { offers: (plan.intervalFares ?? []).map(f =>
+          sale(plan.stationIds, t.stopTimes, plan.intervalFares, f.fromId, f.toId)).filter(o => o !== null) };
+      }).filter(t => t.offers.length);
     const bookingAccess = cloudRouteBookingAccess(r, data.stations);
     return {
-      id: r.id, name: r.name, stations: r.stationIds.map(id => data.stations.find(s => s.id === id)!),
-      intervalFares: (r.intervalFares || []).filter(fare => fare.fareFen > 0),
-      nextDate: offers.flatMap(t => t.offers.map(o => o.departureAt.slice(0, 10))).sort()[0] || '',
+      id: r.id, name: r.name, stations: directory.stationIds.flatMap(id => data.stations.filter(s => s.id === id)),
+      intervalFares: directory.intervalFares, historicalDirections: directory.historicalDirections,
+      nextDate: offers.flatMap(t => t.offers.map(o => o.boardingDate)).sort()[0] || '',
       tripCount: offers.length, bookingAccess, bookingEnabled: bookingAccess !== 'CLOSED',
     };
   });
@@ -74,7 +78,7 @@ export async function queryRouteTrips(overview: (includeInventory: IncludeInvent
   const data = await overview((trip, route) => {
     if (!trip.enabled || !route.enabled || trip.routeId !== routeId) return false;
     const offer = sale(route.stationIds, trip.stopTimes, route.intervalFares, String(from), String(to));
-    return offer?.departureAt.slice(0, 10) === date;
+    return offer?.boardingDate === date;
   });
   return withSaleSettings(data.saleSettings, () => {
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date))
@@ -86,16 +90,18 @@ export async function queryRouteTrips(overview: (includeInventory: IncludeInvent
     if (!route) throw new NotFoundException('线路或站点已停用');
     const start = route.stations.findIndex(s => s.id === from);
     const end = route.stations.findIndex(s => s.id === to);
-    if (start < 0 || end <= start) throw new BadRequestException('请选择正向区间');
+    if (start < 0 || end < 0 || (end <= start && !route.historicalDirections.some(([a,b]) => a === from && b === to))) throw new BadRequestException('请选择正向区间');
     const source = data.routes.find(r => r.id === routeId)!;
-    const trips = data.trips.filter(t => t.enabled && t.routeId === routeId).flatMap(t => {
-      const offer = sale(source.stationIds, t.stopTimes, source.intervalFares, String(from), String(to));
-      return offer && offer.departureAt.slice(0, 10) === date ? [{
+    const trips = data.trips.filter(t => t.enabled && !t.suspension && t.routeId === routeId).flatMap(t => {
+      const plan = tripRoute(source, t);
+      const tripAccess = cloudRouteBookingAccess(plan, data.stations);
+      const offer = sale(plan.stationIds, t.stopTimes, plan.intervalFares, String(from), String(to));
+      return offer && offer.boardingDate === date ? [{
         id: t.id, ...offer, vehiclePlate: t.vehiclePlate || '', originDepartureAt: t.departureAt,
-        remaining: t.segments ? Math.min(...t.segments.slice(start, end).map(s => s.remaining)) : null,
+        remaining: t.segments ? Math.min(...t.segments.map(s => s.remaining)) : null,
         salesPaused: !!(t.salesPaused || source.salesPaused || route.stations.some(station => station.salesPaused)),
-        bookingEnabled: !t.salesPaused && route.bookingEnabled,
-        bookingAccess: t.salesPaused ? 'CLOSED' : route.bookingAccess,
+        bookingEnabled: !t.salesPaused && tripAccess !== 'CLOSED',
+        bookingAccess: t.salesPaused ? 'CLOSED' : tripAccess,
       }] : [];
     }).sort((a, b) => a.departureAt.localeCompare(b.departureAt));
     return {
@@ -108,8 +114,9 @@ export async function queryRouteTrips(overview: (includeInventory: IncludeInvent
 
 export async function buildOrderSelection(tx: SqlExecutor, appid: string, rows: CatalogRow[], tripId: string, fromId: string, toId: string) {
   const trip = rows.find(row => row.kind === 'trips' && row.body.id === tripId)?.body as Trip | undefined;
-  const route = rows.find(row => row.kind === 'routes' && row.body.id === trip?.routeId)?.body as Route | undefined;
-  if (!trip?.enabled || !route?.enabled) throw new ConflictException('班次或线路已停用');
+  const current = rows.find(row => row.kind === 'routes' && row.body.id === trip?.routeId)?.body as Route | undefined;
+  const route = current && trip && tripRoute(current, trip);
+  if (!trip?.enabled || trip.archivedAt || trip.suspension || !route?.enabled) throw new ConflictException('班次或线路已停用');
   const stations = route.stationIds.map(id => rows.find(row => row.kind === 'stations' && row.body.id === id)?.body as Station | undefined);
   if (stations.some(s => !s?.enabled)) throw new ConflictException('站点已停用');
   const fromIndex = route.stationIds.indexOf(fromId);

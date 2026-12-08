@@ -1,3 +1,7 @@
+import type { TripDeletionReceipt } from './cloud-catalog-trip-delete.js';
+import { dispatchEnabled, dispatchLabels, dispatchTrip } from './checkin-dispatch.js';
+import { bookedTripIds } from './cloud-ticketing-read-port.js';
+import { importCatalog } from './catalog-import.js';
 import { deleteCommand } from './station-delete-policy.js';
 import type { SqlExecutor } from './database.service.js';
 import { validatedSettings, ticketSaleSettings } from './ticket-sale-settings.js';
@@ -8,7 +12,7 @@ import { CloudCatalogService } from './cloud-catalog.service.js';
 import { config, fail, header, object, sha, text } from './admin-http.js';
 import type { AdminRequest } from './admin-http.js';
 import { audit, session } from './admin-session.js';
-import { requireBusiness } from './admin-business-policy.js';
+import { requireBusiness, allowed } from './admin-business-policy.js';
 import type { Route, Station, Trip } from './catalog.service.js';
 import { scheduleObject } from './catalog-schedule.js';
 
@@ -17,10 +21,17 @@ export class AdminCatalogService {
   constructor(private readonly db: DatabaseService, private readonly catalog: CloudCatalogService) {}
 
   async overview(req: AdminRequest) {
-    requireBusiness((await session(this.db, req)).principal, ['admin.catalog']);
+    const p = (await session(this.db, req)).principal;
+    requireBusiness(p, ['admin.catalog']);
     const result = await this.catalog.overview();
+    const extra = await this.catalog.read(async (tx, appid) => ({
+      booked: await bookedTripIds(tx, appid),
+      drivers: allowed(p, ['admin.checkin.configure']) ? await dispatchLabels(tx, appid) : new Map<string, string>(),
+    }));
     await session(this.db, req);
-    return result;
+    return { ...result, trips: result.trips.map(trip => ({
+      ...trip, hasOrders: extra.booked.has(trip.id), driverLabel: extra.drivers.get(trip.id),
+    })) };
   }
 
   async saveSaleSettings(req: AdminRequest, input: unknown) {
@@ -54,6 +65,17 @@ export class AdminCatalogService {
     return this.catalog.impact(id, version);
   }
 
+  async importFile(req: AdminRequest, kind: string, input: unknown) {
+    if (kind !== 'routes' && kind !== 'trips') fail(400, 'INVALID_REQUEST');
+    const data = object(input, ['records'], ['confirm']);
+    requireBusiness((await session(this.db, req, true, true)).principal, ['admin.catalog']);
+    return this.catalog.snapshot(async (tx, appid, rows) => {
+      const p = (await session(tx, req, true, true, true)).principal;
+      requireBusiness(p, ['admin.catalog']);
+      return importCatalog(tx, appid, rows, p.staff!.staffId, kind as 'routes' | 'trips', data.records, data.confirm);
+    });
+  }
+
   async schedulePreview(req: AdminRequest, input: unknown) {
     requireBusiness((await session(this.db, req, true)).principal, ['admin.catalog']);
     const result = await this.catalog.schedulePreview(input);
@@ -85,10 +107,23 @@ export class AdminCatalogService {
   }
 
   async save(req: AdminRequest, kind: string, id: string | undefined, input: unknown) {
-    const data = object(input, ['item', 'reason']);
+    const data = object(input, ['item', 'reason'], ['dispatch']);
     const reason = text(data.reason, 1, 200);
     const { actor, hooks } = await this.operation(req, 'catalog.' + kind, id, data, reason, 201);
-    return this.catalog.save(kind, id, data.item, actor, hooks);
+    if (data.dispatch === undefined) return this.catalog.save(kind, id, data.item, actor, hooks);
+    if (kind !== 'trips' || !id || !dispatchEnabled()) fail(409, 'BUSINESS_REJECTED');
+    const change = object(data.dispatch, ['token', 'driver']);
+    const command = { token: text(change.token, 1, 128), driver: text(change.driver, 0, 64) };
+    return this.catalog.save(kind, id, data.item, actor, {
+      ...hooks,
+      before: async tx => {
+        const p = (await session(tx, req, true, true, true)).principal;
+        if (p.staff?.source !== 'WEB_STAFF') fail(403, 'PERMISSION_DENIED');
+        requireBusiness(p, ['admin.checkin.configure']);
+        return hooks.before(tx);
+      },
+      dispatch: (tx, appid, rows, item) => dispatchTrip(tx, appid, rows, item, actor, command, reason),
+    });
   }
 
   async deleteStation(req: AdminRequest, id: string, input: unknown) {
@@ -103,7 +138,13 @@ export class AdminCatalogService {
     return this.catalog.deleteRoute(id, data.version, actor, hooks);
   }
 
-  private async operation(req: AdminRequest, action: string, id: string | undefined,
+  async deleteTrip(req: AdminRequest, id: string, input: unknown) {
+    const data = deleteCommand(input);
+    const { actor, hooks } = await this.operation<TripDeletionReceipt>(req, 'catalog.trips.delete', id, data, data.reason, 200);
+    return this.catalog.deleteTrip(id, data.version, actor, hooks);
+  }
+
+  private async operation<T extends { id: string; version: number } = Station | Route | Trip>(req: AdminRequest, action: string, id: string | undefined,
     data: object, reason: string, status: number) {
     const key = header(req, 'idempotency-key');
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) fail(400, 'INVALID_REQUEST');
@@ -117,14 +158,14 @@ export class AdminCatalogService {
       before: async (tx: SqlExecutor) => {
         const current = (await session(tx, req, true, true, true)).principal;
         requireBusiness(current, ['admin.catalog']);
-        const prior = (await tx.query<{ payload_hash: string; result: Station | Route | Trip }>(
+        const prior = (await tx.query<{ payload_hash: string; result: T }>(
           `SELECT payload_hash,result FROM admin_operation_results WHERE environment=$1 AND appid=$2
            AND canonical_actor_id=$3 AND action=$4 AND target_id=$5 AND request_key=$6 FOR UPDATE`, values,
         )).rows[0];
         if (prior && prior.payload_hash !== digest) fail(409, 'IDEMPOTENCY_MISMATCH');
         return prior?.result;
       },
-      after: async (tx: SqlExecutor, item: Station | Route | Trip) => {
+      after: async (tx: SqlExecutor, item: T) => {
         await audit(tx, p, action, item.id, reason, item.version - 1, item.version);
         await tx.query(
           `INSERT INTO admin_operation_results(environment,appid,canonical_actor_id,action,target_id,request_key,
@@ -138,7 +179,7 @@ export class AdminCatalogService {
 
   async result(req: AdminRequest, key: string, kind: string, target: string, operation = 'save') {
     if (!['routes', 'stations', 'trips'].includes(kind) ||
-      !(operation === 'save' || (operation === 'delete' && ['stations', 'routes'].includes(kind)))) fail(400, 'INVALID_REQUEST');
+      !['save', 'delete'].includes(operation)) fail(400, 'INVALID_REQUEST');
     const p = (await session(this.db, req)).principal;
     requireBusiness(p, ['admin.catalog']);
     const c = config();

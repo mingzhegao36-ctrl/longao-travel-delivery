@@ -1,10 +1,12 @@
 import { request, message, localPreview, token } from '../../utils/session';
 import { chinaDate, price, bookingNotice, canBookRoute, type PublicRoute, type RouteList } from '../../utils/catalog';
 import { bookingUrl, chinaTime } from '../../utils/bus-orders';
-import { intervalChoices, intervalOpen, dateChoices, tripPresentation,
+import { servesInterval, intervalChoices, intervalOpen, dateChoices, tripPresentation,
   type QueryTrip, type DateChoice, type StationChoice } from '../../utils/bus-query';
 Page({
   _routeId: '',
+  _allRoutes: false,
+  _directory: [] as PublicRoute[],
   _epoch: 0,
   _navigating: false,
   _calendarDate: '',
@@ -34,6 +36,7 @@ Page({
   },
   onLoad(options: Record<string, string | undefined>) {
     this._routeId = options.id || '';
+    this._allRoutes = options.allRoutes === '1';
     this._preferences = {
       fromId: options.fromId || '',
       toId: options.toId || '',
@@ -71,7 +74,9 @@ Page({
     try {
       const result = await request<RouteList>('/catalog/routes');
       if (epoch !== this._epoch || startedToken !== token()) return;
-      const route = result.routes.find(r => r.id === this._routeId);
+      this._directory = result.routes;
+      const route = result.routes.find(r => r.id === this._routeId)
+        ?? (this._allRoutes ? result.routes.find(r => servesInterval(r, previousFrom, previousTo)) : undefined);
       if (!route || route.stations.length < 2) throw new Error('线路已停用或站点不可用，请返回选择其他线路');
       const stations = intervalChoices(route, previousFrom, previousTo);
       if (!stations) throw new Error('当前线路暂无开放售票区间，请返回选择其他线路');
@@ -105,7 +110,7 @@ Page({
     const query = `id=${encodeURIComponent(route.id)}&fromId=${encodeURIComponent(fromId)}`
       + `&toId=${encodeURIComponent(toId)}&date=${encodeURIComponent(date)}`;
     wx.navigateTo({
-      url: '/pages/bus-calendar/index?' + query,
+      url: '/pages/bus-calendar/index?' + query + (this._allRoutes ? '&allRoutes=1' : ''),
       events: {
         dateConfirmed: (value: { date?: string; routeId?: string; fromId?: string; toId?: string }) => {
           if (value.routeId === route.id && value.fromId === fromId && value.toId === toId
@@ -172,9 +177,8 @@ Page({
       this.setData({ queryError: '站点已变化，请重新加载线路', searched: false, trips: [] });
       return;
     }
-    if (fromIndex >= toIndex) { this.setData({ queryError: '上车站须在下车站之前，请按下方线路顺序选择', searched: false, trips: [] }); return; }
     if (!intervalOpen(route, fromIndex, toIndex)) {
-      this.setData({ queryError: '该区间尚未开放售票，请重新选择站点', searched: false, trips: [] });
+      this.setData({ queryError: '上车站至下车站的区间尚未开放售票，请重新选择', searched: false, trips: [] });
       return;
     }
     const epoch = ++this._epoch;
@@ -203,15 +207,30 @@ Page({
         });
         return;
       }
-      const bookingEnabled = canBookRoute(localPreview(), result.dataMode, result.bookingEnabled, result.route);
+      let bookingEnabled = canBookRoute(localPreview(), result.dataMode, result.bookingEnabled, result.route);
+      const trips = result.trips.map(t => ({ ...t, routeName: result.route.name, bookingEnabled: bookingEnabled && t.bookingEnabled !== false }));
+      if (this._allRoutes) {
+        const from = route.stations[fromIndex].id;
+        const to = route.stations[toIndex].id;
+        for (const other of this._directory.filter(r => r.id !== route.id && servesInterval(r, from, to))) {
+          const extra = await request<typeof result>(`/catalog/routes/${encodeURIComponent(other.id)}/trips?${query}`);
+          if (epoch !== this._epoch || startedToken !== token()) return;
+          if (extra.route.id !== other.id || !servesInterval(extra.route, from, to)) continue;
+          const enabled = canBookRoute(localPreview(), extra.dataMode, extra.bookingEnabled, extra.route);
+          bookingEnabled ||= enabled;
+          trips.push(...extra.trips.map(t => ({ ...t, routeName: extra.route.name, bookingEnabled: enabled && t.bookingEnabled !== false })));
+        }
+        trips.sort((a, b) => Date.parse(a.departureAt) - Date.parse(b.departureAt));
+      }
       this.setData({
         bookingEnabled,
         paymentNotice: bookingNotice(result.dataMode, bookingEnabled, result.paymentEnabled),
         route: result.route,
         ...stations,
-        trips: result.trips.map(t => ({
+        trips: trips.map(t => ({
           ...t,
           ...tripPresentation(t),
+          routeName: this._allRoutes ? t.routeName : '',
           time: chinaTime(t.departureAt).slice(11, 16),
           arrival: t.arrivalAt && Number.isFinite(Date.parse(t.arrivalAt)) ? chinaTime(t.arrivalAt) : '待定',
           cutoff: t.cutoffAt.slice(5, 10) + ' ' + t.cutoffAt.slice(11, 16),
@@ -226,7 +245,7 @@ Page({
     const { route, fromIndex, toIndex, searched, querying } = this.data;
     const trip = this.data.trips.find(t => t.id === event.currentTarget.dataset.id);
     if (!route?.stations[fromIndex] || !route.stations[toIndex] || !intervalOpen(route, fromIndex, toIndex)) return;
-    if (!this.data.bookingEnabled || !route || !trip || trip.salesPaused || trip.bookingEnabled === false || !Number.isSafeInteger(trip.remaining) || trip.remaining === null || trip.remaining <= 0 || !searched || querying || fromIndex >= toIndex) return;
+    if (!this.data.bookingEnabled || !route || !trip || trip.salesPaused || trip.bookingEnabled === false || !Number.isSafeInteger(trip.remaining) || trip.remaining === null || trip.remaining <= 0 || !searched || querying) return;
     if (this._navigating) return;
     this._navigating = true;
     wx.navigateTo({

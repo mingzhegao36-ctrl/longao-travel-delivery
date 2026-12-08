@@ -1,3 +1,4 @@
+import { tripRoute } from './trip-route-plan.js';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Principal, Role } from './access.js';
 import type { Route, Station, Trip } from './catalog.service.js';
@@ -74,11 +75,12 @@ export function resolveTripStops(items: {
   const trip = items.find(r => r.kind === 'trips' && r.body.id === tripId)?.body as Trip | undefined;
   if (!trip)
     throw new NotFoundException('班次不存在');
-  const route = items.find(r => r.kind === 'routes' && r.body.id === trip.routeId)?.body as Route | undefined;
+  const current = items.find(r => r.kind === 'routes' && r.body.id === trip.routeId)?.body as Route | undefined;
+  const route = current && tripRoute(current, trip);
   if (!route)
     throw new ConflictException('班次所属线路不存在');
   const stations = route.stationIds.map(id => items.find(r => r.kind === 'stations' && r.body.id === id)?.body as Station | undefined);
-  if (!trip.enabled || !route.enabled || stations.some(s => !s?.enabled)) {
+  if (!trip.enabled || stations.some(s => !s?.enabled)) {
     throw new ConflictException('班次、线路或站点已停用');
   }
   const stops = route.stationIds.map((stationId, idx) => {

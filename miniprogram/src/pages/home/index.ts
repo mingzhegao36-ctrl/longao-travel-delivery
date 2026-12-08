@@ -1,9 +1,10 @@
+import { servesInterval } from '../../utils/bus-query';
 import { openRefundRules, closeRefundRules } from '../../utils/refund-rules';
 import { chinaDate, canBookRoute, type RouteList, type PublicRoute } from '../../utils/catalog';
 import { dialCustomerService } from '../../utils/customer-service';
 import { chinaTime, journeySeats, type OrderSummary } from '../../utils/bus-orders';
 import { message, request, token, localPreview, ensureSilentWechatLogin, onSessionChange, type Profile } from '../../utils/session';
-import { homeEntry, shortcuts } from '../../utils/home';
+import { featuredHomeCards, homeEntry, shortcuts, type FeaturedHomeSettings } from '../../utils/home';
 import {
   quickEndDate,
   quickWeekday,
@@ -21,11 +22,9 @@ interface HomeJourney {
 }
 
 type HomeShortcut = { key: string; title: string; target: string; icon: string; picture: string };
-interface HomeSettings {
+interface HomeSettings extends FeaturedHomeSettings {
   version: number;
   background: string;
-  featuredRouteIds?: string[];
-  recommendedRouteIds?: string[];
   appearance?: { layout: string; images: Record<string, string> };
   entries: { key: string; title?: string; icon: string; visible: boolean }[];
 }
@@ -65,7 +64,8 @@ Page({
     shortcutGroups: groupShortcuts(shortcuts.map(entry => ({
       ...entry, target: entry.key, icon: entry.key, picture: '',
     }))),
-    recommendations: [] as (PublicRoute & { entry: string })[],
+    recommendations: [] as ReturnType<typeof featuredHomeCards>,
+    homeRefreshing: false,
     recommendationsLoading: false,
     recommendationsError: '',
     background: 'service-bus-snow',
@@ -93,10 +93,12 @@ Page({
       }
       this._lastToken = next;
       this.setData({ journey: null, journeyError: '', loggedIn: !!next });
-      if (this._visible) {
+      if (!this._visible) return;
+      if (this._quickRoutes.length && !this.data.homeRefreshing) {
         void this.load();
         void this.loadAppearance(this._epoch);
-        if (!this._quickRoutes.length) void this.loadRecommendations(this._epoch);
+      } else {
+        void this.reloadHome();
       }
     });
     const capsule = wx.getMenuButtonBoundingClientRect();
@@ -111,16 +113,28 @@ Page({
     this._opening = false;
     this._visible = true;
     void ensureSilentWechatLogin();
-    void this.load();
-    void this.loadAppearance(this._epoch);
-    void this.loadRecommendations(this._epoch);
+    void this.reloadHome();
+  },
+  refreshHome() {
+    if (this.data.homeRefreshing) return;
+    this.setData({ homeRefreshing: true });
+    return this.reloadHome();
+  },
+  async reloadHome() {
+    const journey = this.load();
+    const epoch = this._epoch;
+    try {
+      await Promise.all([journey, this.loadAppearance(epoch), this.loadRecommendations(epoch)]);
+    } finally {
+      if (epoch === this._epoch && this.data.homeRefreshing) this.setData({ homeRefreshing: false });
+    }
   },
   onHide() {
     this._visible = false;
     this._epoch++;
     this._homeRequest = null;
     this.resetQuickSearch();
-    this.setData({ journey: null, journeyError: '', recommendations: [], recommendationsLoading: false });
+    this.setData({ journey: null, journeyError: '', recommendations: [], recommendationsLoading: false, homeRefreshing: false });
   },
   onUnload() {
     this._navigation++;
@@ -175,33 +189,26 @@ Page({
     this.resetQuickSearch();
     this.setData({ recommendationsLoading: true, recommendationsError: '', recommendations: [] });
     try {
-      const [result, config] = await Promise.all([
-        request<RouteList>('/catalog/routes'),
+      const [directory, config] = await Promise.all([
+        request<RouteList>('/catalog/routes').then(value => ({ value, error: '' }), error => ({
+          value: undefined, error: message(error),
+        })),
         this.homeSettings(epoch).then(settings => ({ settings, error: '' }), error => ({
           settings: undefined, error: message(error),
         })),
       ]);
       if (!current()) return;
-      const localDirectory = localPreview() && result.dataMode === 'local-persisted-demo';
-      const recommendationsError = localDirectory ? '' : config.error;
-      const available = result.routes.filter(route => route.stations.length > 1 && route.tripCount > 0
-        && canBookRoute(localPreview(), result.dataMode, result.bookingEnabled, route)
-        && (route.bookingAccess === 'PUBLIC' || (localDirectory && route.bookingAccess === undefined)));
-      const featured = config.settings?.featuredRouteIds;
-      const ids = config.settings?.recommendedRouteIds ?? (featured?.length ? featured : undefined);
-      const selected = recommendationsError ? [] : ids
-        ? [...new Set(ids)].map(id => available.find(route => route.id === id))
-          .filter((route): route is PublicRoute => !!route) : available;
-      const recommendations = selected.slice(0, 5)
-        .map(route => ({
-          ...route,
-          entry: '/pages/bus-stations/index?id=' + encodeURIComponent(route.id),
-        }));
-      this._quickRoutes = result.routes.filter(route =>
+      const result = directory.value;
+      const settings = config.settings;
+      const recommendations = featuredHomeCards(settings, result, localPreview());
+      const localDirectory = localPreview() && result?.dataMode === 'local-persisted-demo';
+      const needsLegacyCatalog = !settings?.recommendedRoutes && !!settings?.featuredRouteIds?.length;
+      const recommendationsError = (localDirectory ? '' : config.error) || (needsLegacyCatalog ? directory.error : '');
+      this._quickRoutes = result?.routes.filter(route =>
         route.tripCount > 0 && route.bookingAccess !== 'TEST_ONLY'
-        && canBookRoute(localPreview(), result.dataMode, result.bookingEnabled, route));
-      const today = result.today || chinaDate();
-      const endDate = quickEndDate(today, result.endDate);
+        && canBookRoute(localPreview(), result.dataMode, result.bookingEnabled, route)) ?? [];
+      const today = result?.today || chinaDate();
+      const endDate = quickEndDate(today, result?.endDate);
       const selectedDate = resolveQuickDate(today, endDate, this._preference?.date);
       this.setData({
         recommendations, recommendationsError, today, endDate, selectedDate,
@@ -283,12 +290,13 @@ Page({
       this._preference = { routeId: route.id, fromId: route.fromId, toId: route.toId, date };
       this.setData({ selectedDate: date, weekday: quickWeekday(date) });
     };
+    const multiple = route && this._quickRoutes.filter(item => servesInterval(item, route.fromId, route.toId)).length > 1;
     const path = calendar ? '/pages/bus-calendar/index' : '/pages/bus-query/index';
     wx.navigateTo({
       url: route ? path + '?id=' + encodeURIComponent(route.id)
         + '&fromId=' + encodeURIComponent(route.fromId)
         + '&toId=' + encodeURIComponent(route.toId)
-        + '&date=' + encodeURIComponent(selectedDate) : '/pages/bus/index',
+        + '&date=' + encodeURIComponent(selectedDate) + (multiple ? '&allRoutes=1' : '') : '/pages/bus/index',
       events: calendar ? { dateConfirmed: accept } : { dateSelected: accept },
       fail: () => {
         if (navigation !== this._navigation) return;

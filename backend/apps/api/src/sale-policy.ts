@@ -22,7 +22,7 @@ export function sale(ids: string[], times: StopTime[] | undefined, fares: Interv
   try { validateSchedule(ids,times); validateFares(ids,fares,true); } catch { return null; }
   const start = times.find(s=>s.stationId===from), end = times.find(s=>s.stationId===to), fare=fares.find(f=>f.fromId===from && f.toId===to);
   if (!start || !end || !fare || fare.fareFen <= 0) return null;
-  const date=start.departureAt.slice(0,10), cutoff=Date.parse(start.departureAt)-cutoffBeforeDeparture();
+  const date=start.arrivalAt.slice(0,10), cutoff=Date.parse(start.departureAt)-cutoffBeforeDeparture();
   if(date<businessDate(now) || date>businessDate(presaleEnd(now)) || now>=cutoff)return null;
-  return {departureAt:start.departureAt, arrivalAt:end.arrivalAt, cutoffAt:new Date(cutoff+28800000).toISOString().slice(0,19)+'+08:00', fareFen:fare.fareFen};
+  return {boardingDate: date, departureAt:start.departureAt, arrivalAt:end.arrivalAt, cutoffAt:new Date(cutoff+28800000).toISOString().slice(0,19)+'+08:00', fareFen:fare.fareFen};
 }

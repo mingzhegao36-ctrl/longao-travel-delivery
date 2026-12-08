@@ -6,13 +6,16 @@ export interface SegmentInventory { fromId: string; toId: string; capacity: numb
 // A deadline alone is NOT evidence that payment failed or a payment order closed.
 // HELD rows continue to consume capacity until a trusted close flow releases them.
 export function segmentInventory(db: DatabaseSync, tripId: string, stationIds: string[], capacity: number): SegmentInventory[] {
-  const occupied = db.prepare(`SELECT from_id, to_id, SUM(seats - (SELECT COUNT(*) FROM bus_ticket_releases rel WHERE rel.order_id=bus_reservations.order_id)) AS seats FROM bus_reservations
-    WHERE trip_id = ? AND state IN ('HELD', 'SOLD') GROUP BY from_id, to_id`).all(tripId);
-  return stationIds.slice(0, -1).map((fromId, index) => {
-    const toId = stationIds[index + 1];
-    const count = Number(occupied.find(r => r.from_id === fromId && r.to_id === toId)?.seats || 0);
-    return { fromId, toId, capacity, occupied: count, remaining: Math.max(0, capacity - count) };
-  });
+  const used = db.prepare(`
+    SELECT COALESCE(SUM(seats - (SELECT COUNT(*) FROM bus_ticket_releases rel
+      WHERE rel.order_id = held.order_id)), 0) AS occupied
+    FROM (SELECT order_id, MAX(seats) AS seats FROM bus_reservations
+      WHERE trip_id = ? AND state IN ('HELD','SOLD') GROUP BY order_id) held
+  `).get(tripId);
+  const occupied = Number(used?.occupied ?? 0);
+  return stationIds.slice(0, -1).map((fromId, index) => ({
+    fromId, toId: stationIds[index + 1], capacity, occupied, remaining: Math.max(0, capacity - occupied),
+  }));
 }
 
 // Called within the SAME BEGIN IMMEDIATE transaction as order/pricing/event writes.

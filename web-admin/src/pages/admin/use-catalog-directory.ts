@@ -5,6 +5,7 @@ import type { StaffApi } from '@/lib/longao/staff-api';
 
 export function useCatalogDirectory(api: StaffApi) {
   const [catalog, setCatalog] = useState<Catalog>({ routes: [], stations: [], trips: [] });
+  const [ready, setReady] = useState(false);
   const [message, setMessage] = useState<BannerNotice>();
   const [busy, setBusy] = useState(false);
   const epoch = useRef(0);
@@ -12,7 +13,10 @@ export function useCatalogDirectory(api: StaffApi) {
   const load = useCallback(async () => {
     const request = ++reads.current;
     const value = await api.request<Catalog>('/admin/catalog');
-    if (reads.current === request) setCatalog(value);
+    if (reads.current === request) {
+      setCatalog(value);
+      setReady(true);
+    }
   }, [api]);
 
   useEffect(() => {
@@ -46,5 +50,5 @@ export function useCatalogDirectory(api: StaffApi) {
     if (value) setCatalog(value);
   }
 
-  return { catalog, applyCatalog, epoch, load, busy, message, setMessage, run };
+  return { catalog, ready, applyCatalog, epoch, load, busy, message, setMessage, run };
 }

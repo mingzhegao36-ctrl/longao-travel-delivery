@@ -47,9 +47,8 @@ export function intervalChoices(route: PublicRoute, fromId: string, toId: string
     fromIndex: number;
     toIndex: number;
   }[]>((result, from, fromIndex) => result.concat(route.stations
-    .slice(fromIndex + 1).map((to, offset) => ({ from, to, fromIndex, toIndex: fromIndex + offset + 1 }))
-    .filter(interval => route.intervalFares?.some(fare =>
-      fare.fromId === interval.from.id && fare.toId === interval.to.id))), []);
+    .map((to, toIndex) => ({ from, to, fromIndex, toIndex }))
+    .filter(interval => intervalOpen(route, interval.fromIndex, interval.toIndex))), []);
   const selected = intervals.find(interval => interval.from.id === fromId && interval.to.id === toId)
     || intervals.find(interval => interval.from.id === fromId)
     || intervals.find(interval => interval.fromIndex === 0 && interval.toIndex === route.stations.length - 1)
@@ -71,8 +70,14 @@ export function intervalChoices(route: PublicRoute, fromId: string, toId: string
 }
 
 export function intervalOpen(route: PublicRoute, fromIndex: number, toIndex: number): boolean {
-  return fromIndex >= 0 && toIndex > fromIndex && !!route.intervalFares?.some(fare =>
+  const direction = toIndex > fromIndex || route.historicalDirections?.some(([a,b]) =>
+    a === route.stations[fromIndex]?.id && b === route.stations[toIndex]?.id);
+  return fromIndex >= 0 && toIndex >= 0 && !!direction && !!route.intervalFares?.some(fare =>
     fare.fromId === route.stations[fromIndex]?.id && fare.toId === route.stations[toIndex]?.id);
+}
+
+export function servesInterval(route: PublicRoute, from: string, to: string) {
+  return intervalOpen(route, route.stations.findIndex(stop => stop.id === from), route.stations.findIndex(stop => stop.id === to));
 }
 
 export function dateChoices(start: string, end: string): DateChoice[] {

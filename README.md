@@ -1,19 +1,24 @@
-# 龙奥出行正式版
+# 龙奥出行本地联调版
 
-| 内容 | 版本与核验结果 |
+此分支收录 2026 年 12 月 8 日验收的直通车后台、小程序及 API 更新。已核验的线上发布基线另存于主分支。[线上发布记录](https://github.com/mingzhegao36-ctrl/longao-travel-delivery/tree/66dc40458ca9ffb5ab970cf194f5c75b58857b72)
+
+## 已更新的业务
+
+- 后台使用「线路管理」「班次管理」「批量排班」三个平级菜单。线路按站序编排和区间定价，可按发车日历单班管理、跨月批排和 Excel 导入。
+- 小程序按上车站、后续下车站和乘车日期查票。班次保留建班时的线路和票价快照，全班共用余座。
+- 运营可以删除无订单、锁座和履约记录的空班次。下架线路和站点均单独检查引用，历史记录受保护。
+- 小程序首页只展示后台勾选且仍公开可售的线路，最多五条，按保存顺序显示。零勾选时隐藏整个热门区块，快速查票独立可用。
+
+## 复现与验证
+
+使用 Node.js 24 和 npm 11。以下命令分别在对应目录执行。
+
+| 目录 | 命令 |
 | --- | --- |
-| [微信小程序源码](miniprogram/src) | 微信公众平台线上版本 `0.1.1206.1`，2026-12-06 15:53:01（北京时间）发布。按上传时的配置重建后，303 个文件与原始上传目录逐字节一致。 |
-| [Web 管理端发布产物](web-admin/public-web) | 2026-12-07 从线上管理端核验了 HTML、JavaScript、CSS 和静态资源，33 个文件逐字节匹配。 |
-| [API 后端源码](backend/apps/api) | 项目方确认线上服务 `longao-api-test-072` 使用 `cloud-upload-x41qrI.zip` 中的 API。仓库中 240 个 API 文件与该包逐字节一致，已通过 TypeScript 构建。 |
+| `backend` | `npm ci --workspace=@longao/api --include-workspace-root`，`npm run build --workspace=@longao/api`，`node --test tests/*.test.mjs` |
+| `miniprogram` | `npm install --no-save --package-lock=false typescript@6.0.3`，`npm run build`，`node --test tests/*.test.mjs` |
+| `web-admin` | `npm ci`，`npx tsc -b`，`npm run lint`，`npm run build`，`node --test deploy/*.test.mjs` |
 
-小程序的云环境为 `longao-test-d7g54t8aa2fc07d2b`，云托管服务为 `longao-api-test`。Web 管理端的 [React / TypeScript 源码](web-admin/src) 从本地工作副本、历史备份和线上差异恢复。在 `web-admin` 下运行 `npm ci`、`npm run build`，所得 33 个文件与线上逐字节相同，`tsc -b` 已通过。此验证确认构建结果，不能证明恢复出原始 Git 提交。
+开发时从 `web-admin` 运行 `npm run dev`，根据本机环境设置 `LONGAO_DEV_API_TARGET`。微信开发者工具使用 `miniprogram` 目录中的项目配置。源代码中的小程序云开关保留本地开发默认值。
 
-## 复核后端
-
-后端来源包 `cloud-upload-x41qrI.zip` 的 SHA-256 为 `d48122c20c4e967519121adc894e6bfe8e05d369070a6bad5dfa8e1cca223775`。线上控制台显示版本 `longao-api-test-072`，部署记录未列出镜像摘要。版本与源码的对应关系依据项目方确认。
-
-在 `backend` 下运行 `npm ci --workspace=@longao/api --include-workspace-root --no-audit`，然后运行 `npm run build --workspace=@longao/api`。此目录包含原包的 Dockerfile、依赖锁文件、启动与网关脚本。构建容器时，将仓库的 `web-admin/public-web` 复制到临时构建目录的 `backend/public-web`，以该 `backend` 为构建上下文。原 ZIP 内的 Web 资源与线上版本有差异。
-
-## 复核小程序
-
-在 `miniprogram` 下安装依赖以及构建时使用的 TypeScript 6.0.3，运行 `npm run build`。源码中的 `localOnly` 保留为 `true`。在单独的发布目录复制构建输出，将该副本的 `config/cloud.js` 中的 `localOnly` 设为 `false`，并将 `release/project.config.json` 复制为发布目录的 `project.config.json`。用 [上传目录 SHA-256 清单](miniprogram/release/upload-sha256.json) 校验每个文件。此清单对应送入微信开发者工具的目录。
+本分支按源码交付。仓库已有的 `public-web` 和小程序发布哈希清单属于先前的版本。制作候选包时应使用本次 `web-admin` 构建生成的 `dist` 作为 `backend/public-web` 的内容，并重新构建小程序。生产发布、数据库和本机登录资料均由项目方单独管理。

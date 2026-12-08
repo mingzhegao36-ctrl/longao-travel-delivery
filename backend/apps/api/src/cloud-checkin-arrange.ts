@@ -1,3 +1,4 @@
+import { assertDriverWindow } from './checkin-schedule-read-port.js';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Role } from './access.js';
 import type { SqlExecutor } from './database.service.js';
@@ -29,6 +30,7 @@ export async function saveCheckinPlan(tx: SqlExecutor, appid: string, items: Che
   await requirePlanIdentities(tx, appid, {
     driverId, merchantId, ...binding
   }, true);
+  await assertDriverWindow(tx, appid, driverId, trip, items.filter(row => row.kind === 'trips').map(row => row.body as Trip));
   const next: CloudCheckinPlan = {
     tripId, version: (before?.version || 0) + 1, driverId, merchantId, ...binding,
     tripVersion: trip.checkinVersion ?? trip.version,

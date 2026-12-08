@@ -196,7 +196,7 @@ export default function MiniHome() {
         <section className="space-y-3 rounded-xl border border-outline-variant p-4">
           <h2 className="font-semibold">首页热门直通车（最多选 5 条）</h2>
           <p className="text-sm text-on-surface-variant" role="status">
-            已选 {featured.length}/5 条。未选择时自动展示前 5 条可售线路。
+            已选 {featured.length}/5 条。小程序按此顺序展示可售线路，未勾选时隐藏「热门直通车」。
           </p>
           {featured.map((id, index) => <div key={id} className="flex flex-wrap items-center gap-3">
             <span className="mr-auto">{index + 1}. {catalog.routes.find(route => route.id === id)?.name || '线路已停用或移除'}</span>
@@ -224,7 +224,9 @@ export default function MiniHome() {
         <button disabled={!dirty || busy} className={primary} onClick={() => void perform(async () => {
           if (!api) throw new Error('请重新登录后保存');
           const saved = await api.request<Settings>('/admin/mini-home', 'POST', draft);
-          setDraft(saved); setDirty(false); setMessage('已保存，重新打开小程序首页即可查看');
+          setDraft(saved);
+          setDirty(false);
+          setMessage('已保存，返回小程序首页或下拉刷新即可查看');
         })}>保存首页设置</button>
       </div>
     </fieldset>}

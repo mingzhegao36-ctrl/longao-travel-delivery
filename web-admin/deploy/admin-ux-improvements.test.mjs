@@ -34,9 +34,9 @@ test('schedule restores travel and dwell time, caps the day and previews the fir
   assert.equal(reason().props.value, '节假日加班');
   const numbers = () => ui.all().filter(n => n.type === 'input' && n.props.type === 'number').slice(1);
   assert.deepEqual(numbers().map(n => n.props.value), [1, 30, 15, 5, 0]);
-  assert.equal(ui.button('未来 7 天').props['aria-pressed'], true);
-  ui.button('未来 21 天（满预售期）').props.onClick();
-  assert.equal(ui.button('未来 21 天（满预售期）').props['aria-pressed'], true);
+  const calendar = ui.all().find(n => n.type === 'service-calendar');
+  assert.equal(calendar.props.dates.length, 0);
+  calendar.props.onChange(['2096-02-29']);
   const picker = () => ui.all().find(n => n.type === 'time-picker').props;
   assert.deepEqual(Array.from(picker().times), ['08:30', '16:00']);
   picker().onChange(['21:10']);
@@ -60,9 +60,9 @@ test('schedule restores travel and dwell time, caps the day and previews the fir
   assert.equal(submitted.capacity, 40);
   assert.equal(submitted.vehiclePlate, 'A');
   edit(reason(), '旅游旺季');
-  assert.ok(ui.button('确认发布这 2 个班次'));
+  assert.equal(ui.button('生成并开售 2 班').props.disabled, false);
   picker().onChange(['21:10']);
-  assert.equal(ui.button('确认发布这 2 个班次'), undefined);
+  assert.equal(ui.button('生成并开售 2 班'), undefined);
   assert.deepEqual(Array.from(submitted.stopOffsets, s => [s.stationId, s.arrivalMinutes, s.departureMinutes]),
     [['a', 0, 0], ['b', 1439, 1439], ['c', 1440, 1440]]);
 });
@@ -94,46 +94,19 @@ test('order timeline renders the stored action as Chinese and passes through new
   assert.equal(orderEventLabel('constructor'), 'constructor');
 });
 
-test('departure picker supports continuous selection, exact minutes and dismissal', async () => {
-  const props = { times: [], onChange: times => { props.times = Array.from(times); } };
+test('departure picker toggles chips and retains a custom time after deselection', async () => {
+  const props = { times: [], onChange: values => { props.times = Array.from(values); } };
   const ui = await componentHarness(src('components/DepartureTimePicker.tsx'), { props });
-  const handlers = new Map();
-  const root = { ownerDocument: {
-    addEventListener: (key, fn) => handlers.set(key, fn),
-    removeEventListener: key => handlers.delete(key),
-  } };
-  const toggle = () => ui.all().find(n => n.props['aria-expanded'] !== undefined);
-  ui.all().find(n => n.type === 'div' && n.props.ref).props.ref.current = root;
-  const open = async () => { toggle().props.onClick(); await ui.flush(); };
-  await open();
-  const nodes = () => ui.all().filter(n => n.type === 'button' && /^\d\d:\d\d$/.test(ui.text(n)));
-  assert.equal(nodes().length, 48);
-  assert.equal(ui.text(nodes()[0]), '06:00');
   ui.button('08:00').props.onClick();
-  ui.button('每 15 分钟').props.onClick();
-  assert.equal(nodes().length, 96);
+  const input = () => ui.all().find(n => n.props.type === 'time');
+  input().props.onChange({ target: { value: '23:45' } });
+  input().props.onKeyDown({ key: 'Enter', preventDefault() {} });
+  assert.deepEqual(props.times, ['08:00', '23:45']);
+  assert.equal(input().props.value, '');
   ui.button('23:45').props.onClick();
-  ui.button('08:00').props.onClick();
-  const exact = () => ui.all().find(n => n.props.type === 'time');
-  exact().props.onChange({ target: { value: '08:10' } });
-  exact().props.onKeyDown({ key: 'Enter', preventDefault() {} });
-  assert.deepEqual(props.times, ['08:10', '23:45']);
-  assert.equal(exact().props.value, '');
-  assert.ok(ui.button('清空'));
-  ui.button('08:10 ×').props.onClick();
-  assert.equal(ui.button('清空'), undefined);
-  handlers.get('pointerdown')({ composedPath: () => [root] });
-  assert.equal(toggle().props['aria-expanded'], true);
-  handlers.get('pointerdown')({ composedPath: () => [] });
-  await ui.flush();
-  assert.equal(toggle().props['aria-expanded'], false);
-  await open();
-  handlers.get('keydown')({ key: 'Escape' });
-  await ui.flush();
-  assert.equal(toggle().props['aria-expanded'], false);
-  await open();
-  ui.button('完成').props.onClick();
-  assert.equal(toggle().props['aria-expanded'], false);
+  assert.deepEqual(props.times, ['08:00']);
+  ui.button('23:45').props.onClick();
+  assert.deepEqual(props.times, ['08:00','23:45']);
 });
 
 test('schedule uses catalog limits for default dates, inclusive counts and preview requests', async () => {
@@ -145,12 +118,8 @@ test('schedule uses catalog limits for default dates, inclusive counts and previ
     return { saleSettings: { presaleDays: 3, cutoffMinutes: 0, batchLimit: 3 }, routes: [route], stations: [], trips: [] };
   });
   ui.all().find(n => n.type === 'select').props.onChange({ target: { value: 'r' } });
-  assert.equal(ui.button('未来 3 天（满预售期）').props['aria-pressed'], true);
-  assert.equal(ui.button('未来 7 天'), undefined);
-  const [start, end] = ui.all().filter(n => n.props.type === 'date');
-  assert.equal(start.props.value, start.props.min);
-  assert.equal(end.props.value, end.props.max);
-  assert.equal(Date.parse(end.props.max) - Date.parse(start.props.min), 2 * 86400000);
+  const days = [32, 34, 39].map(offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10));
+  ui.all().find(n => n.type === 'service-calendar').props.onChange(days);
   assert.match(ui.text(ui.render()), /提前 0 分钟停售/);
   ui.button('2小时').props.onClick();
   const times = values => ui.all().find(n => n.type === 'time-picker').props.onChange(values);
@@ -187,7 +156,7 @@ test('fleet failure still loads deep-linked route, rules and the latest strictly
   assert.deepEqual(ui.all(selects[0]).filter(n => n.type === 'option').map(n => n.props.value), ['', 'r']);
   assert.equal(selects[1].props.value, '');
   assert.match(ui.text(ui.render()), /车队读取失败/);
-  assert.equal(ui.button('未来 2 天（满预售期）').props['aria-pressed'], true);
+  assert.equal(ui.all().find(n => n.type === 'service-calendar').props.dates.length, 0);
   const nums = ui.all().filter(n => n.props.type === 'number').map(n => n.props.value);
   assert.deepEqual(nums, [30, 1, 0, 0, 2, 0]);
 });

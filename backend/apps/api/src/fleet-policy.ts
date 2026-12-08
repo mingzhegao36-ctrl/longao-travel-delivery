@@ -47,17 +47,17 @@ export function assertFleetTrip(vehicle: FleetVehicle, trip: Trip, now = Date.no
   if (end < now) return;
   if (!vehicle.enabled) throw new ConflictException('车辆已停用，不能安排仍未结束的班次');
   if (vehicle.seats < trip.capacity) throw new ConflictException('车辆座位少于班次计划容量');
-  if (vehicle.blocks.some(block => Date.parse(block.startAt) <= end && Date.parse(block.endAt) >= start)) {
+  if (vehicle.blocks.some(block => Date.parse(block.startAt) < end && Date.parse(block.endAt) > start)) {
     throw new ConflictException('车辆保养或不可用时段与班次冲突');
   }
 }
 export async function checkFleetTrip(tx: SqlExecutor, appid: string, trip: Trip) {
   if (!trip.vehiclePlate || !trip.enabled) return;
+  for (const vehicle of await readFleetVehicles(tx, appid)) assertFleetTrip(vehicle, trip);
+}
+export async function readFleetVehicles(tx: SqlExecutor, appid: string): Promise<FleetVehicle[]> {
   const rows = (await tx.query<{ body: FleetVehicle | string }>(
     "SELECT body FROM cloud_catalog_items WHERE appid=$1 AND kind='vehicles'", [appid],
   )).rows;
-  for (const row of rows) {
-    const vehicle = typeof row.body === 'string' ? JSON.parse(row.body) as FleetVehicle : row.body;
-    assertFleetTrip(vehicle, trip);
-  }
+  return rows.map(row => typeof row.body === 'string' ? JSON.parse(row.body) as FleetVehicle : row.body);
 }

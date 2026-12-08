@@ -60,14 +60,14 @@ export function simulate(w:Workflow,c:SimulationContext){
  // Project from original order intervals; never silently drop unmatched orders or expired HELD seats.
  const projectionKnown=!!target&&f.releases!==null&&orderRows.every(o=>!o.occupied||o.targetSegments&&o.effectiveSeats!==null&&o.effectiveSeats>=0);
  const segments=target?.stationIds.slice(0,-1).map((fromId,i)=>{const toId=target.stationIds[i+1],before=c.impact?.segments?.find(s=>s.fromId===fromId&&s.toId===toId)?.occupied??null;
-  const projected=projectionKnown?orderRows.filter(o=>o.occupied&&o.targetSegments?.some(s=>s.fromId===fromId&&s.toId===toId)).reduce((n,o)=>n+o.effectiveSeats!,0):null;
+  const projected=projectionKnown?orderRows.filter(o=>o.occupied).reduce((n,o)=>n+o.effectiveSeats!,0):null;
   return {fromId,toId,fromName:c.stations.find(s=>s.id===fromId)?.name||fromId,toName:c.stations.find(s=>s.id===toId)?.name||toId,before,projected,capacity:proposal.capacity,shortfall:projected===null?null:Math.max(0,projected-proposal.capacity)};
  })??[];
- if(segments.some(s=>s.shortfall!==null&&s.shortfall>0))add('projected-capacity','拟方案分段容量不足');
+ if(segments.some(s=>s.shortfall!==null&&s.shortfall>0))add('projected-capacity','拟方案整班容量不足');
  const check=preflight(w,c),blockers=[...check.blockers,...issues];
  const token=factHash({algorithm:1,preflight:check.token,facts:factHash(f),issues,segments,orderRows});
  return {token,capturedAt:new Date().toISOString(),mode:f.mode,coverage,orders:orderRows,tickets:ticketRows,relations,resourceTrial,issues,segments,blockers,outcome:blockers.length?'BLOCKED' as const:'SIMULATED' as const,executionEnabled:false as const,moneyCalculated:false as const,
-  steps:['执行前重新核对班次、关联版本、乘客意向和独立复核','按原乘车区间计算目标分段容量，未知或不一致必须先处理','原订单、票价、付款截止和售后历史保留；迁移需另行实现原子写入与回滚协议','逐票、调度及货运执行接口未接通；本次只保存试算，不改票、不放座、不发送通知'],
+  steps:['执行前重新核对班次、关联版本、乘客意向和独立复核','按整班共用座位池计算容量，未知或不一致必须先处理','原订单、票价、付款截止和售后历史保留；迁移需另行实现原子写入与回滚协议','逐票、调度及货运执行接口未接通；本次只保存试算，不改票、不放座、不发送通知'],
   notice:'试算按当前事实生成，不锁座，也不是执行许可。差价、退款和客货重排未执行；存在异常时分段数字仅供排查。'};
 }
 export type SimulationReport={id:string;actor:string;at:string;note:string;workflowVersion:number;snapshot:ReturnType<typeof simulate>};

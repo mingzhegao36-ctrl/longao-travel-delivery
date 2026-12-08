@@ -1,3 +1,4 @@
+import { captureRoute, directoryPlan, saveRouteDraft, routeFields, tripRoute, type RoutePlan } from './trip-route-plan.js';
 import { routeDirectory, guardRouteEdit, planRouteDelete } from './route-delete-policy.js';
 import { guardLocalOrders } from './station-delete-storage.js';
 import { deleteCommand, guardStationEdit, planStationDelete, rejectArchived, stationDirectory } from './station-delete-policy.js';
@@ -6,7 +7,7 @@ import { cutoffBeforeDeparture, presaleEnd } from './ticket-sale-settings.js';
 import { assertTripSlot, ensureMayDeactivate, liveTripsFor, setCatalogState } from './catalog-operation-policy.js';
 import { previewSchedule, scheduleInput, vehiclePlate } from './catalog-schedule.js';
 import { localSchedulePublish, localScheduleResult } from './catalog-schedule-store.js';
-import { requireRunningTrip } from './trip-suspension.js';
+import { requireRunningTrip, tripSuspended } from './trip-suspension.js';
 import {localWorkflowSchema} from './trip-change-workflow.js';
 import { localTripImpact } from './catalog-impact.js';
 import {adjustmentContext,localAdjustmentSchema,previewAdjustment,saveInput,checkReplay,newPlan,type ChangePlan} from './catalog-adjustment.js';
@@ -33,9 +34,9 @@ interface Base {
 }
 export interface Station extends Base {
   deleted?: boolean;
-  name: string; address: string; guidance: string; latitude?: number; longitude?: number;
+  city?: string; name: string; address: string; guidance: string; latitude?: number; longitude?: number;
 }
-export interface Route extends Base { deleted?: boolean; name: string; stationIds: string[]; intervalFares?: IntervalFare[] }
+export interface Route extends Base { draft?: RoutePlan & { travelMinutes?: number[] }; legacyPlan?: RoutePlan; travelMinutes?: number[]; deleted?: boolean; name: string; stationIds: string[]; intervalFares?: IntervalFare[] }
 export interface TripSuspension {
   confirmedAt: string;
   reason: string;
@@ -43,7 +44,7 @@ export interface TripSuspension {
   actorId: string;
   previewToken: string;
 }
-export interface Trip extends Base { suspension?: TripSuspension; vehiclePlate?: string; routeId: string; departureAt: string; cutoffAt: string; fareFen: number; capacity: number; stopTimes?: StopTime[] }
+export interface Trip extends Base { cancelledAt?: string; routePlan?: RoutePlan; archivedAt?: string; suspension?: TripSuspension; vehiclePlate?: string; routeId: string; departureAt: string; cutoffAt: string; fareFen: number; capacity: number; stopTimes?: StopTime[] }
 type Item = Station | Route | Trip;
 const kinds: Kind[] = ['stations', 'routes', 'trips'];
 const day = 86400000;
@@ -153,8 +154,8 @@ export class CatalogService implements OnModuleDestroy {
   orderSelection(tripId: string, fromId: string, toId: string) {
     const trip = this.get<Trip>('trips', tripId);
     requireRunningTrip(this.db(),tripId);
-    if (!trip.enabled) throw new ConflictException('班次已停用或截止，请返回重新选择');
-    const route = this.get<Route>('routes', trip.routeId);
+    if (!trip.enabled || trip.archivedAt || trip.suspension) throw new ConflictException('班次已停用或截止，请返回重新选择');
+    const route = tripRoute(this.get<Route>('routes', trip.routeId), trip);
     const stations = route.stationIds.map(id => this.get<Station>('stations', id));
     if (!route.enabled || stations.some(s => !s.enabled)) throw new ConflictException('线路或站点已停用，请返回重新选择');
     if (trip.salesPaused || route.salesPaused || route.hiddenFromPublic || stations.some(station => station.salesPaused)) {
@@ -171,7 +172,7 @@ export class CatalogService implements OnModuleDestroy {
   }
   reserveOrder(orderId: string, tripId: string, fromId: string, toId: string, seats: number, deadline: string, createdAt: string) {
     if (!this.db().isTransaction) throw new Error('库存预留必须位于订单事务内');
-    const trip = this.get<Trip>('trips', tripId), route = this.get<Route>('routes', trip.routeId);
+    const trip = this.get<Trip>('trips', tripId), route = tripRoute(this.get<Route>('routes', trip.routeId), trip);
     const start = route.stationIds.indexOf(fromId), end = route.stationIds.indexOf(toId);
     if (start < 0 || end <= start) fail('无效预留区间');
     return reserveSegments(this.db(), orderId, tripId, segmentInventory(this.db(), tripId, route.stationIds, trip.capacity).slice(start, end), seats, deadline, createdAt);
@@ -309,24 +310,28 @@ export class CatalogService implements OnModuleDestroy {
           ...base,
           ...stationCoordinates(data),
           name: str(data.name, '站点名称', 40),
+          city: str(data.city ?? (before as Station)?.city ?? '', '城市', 40, false),
           address: str(data.address ?? '', '集合地址', 160, false),
           guidance: str(data.guidance ?? '', '站点指引', 500, false),
         };
-        if (this.all<Station>('stations').some(s => !s.deleted && s.id !== id && s.name === (item as Station).name)) throw new ConflictException('站点名称已存在，请直接编辑原站点');
+        if (this.all<Station>('stations').some(s => !s.deleted && s.id !== id && s.name === (item as Station).name && (s.city ?? '') === (item as Station).city)) throw new ConflictException('站点名称已存在，请直接编辑原站点');
       } else if (kind === 'routes') {
-        if (!Array.isArray(data.stationIds) || data.stationIds.length < 2 || data.stationIds.length > 30 || data.stationIds.some(s => typeof s !== 'string') || new Set(data.stationIds).size !== data.stationIds.length) fail('线路须包含 2 至 30 个不重复且按行驶顺序排列的站点');
+        if (!Array.isArray(data.stationIds) || data.stationIds.length < (data.draftOnly === true && !base.enabled ? 1 : 2) || data.stationIds.length > 30 || data.stationIds.some(s => typeof s !== 'string') || new Set(data.stationIds).size !== data.stationIds.length) fail('线路须包含 2 至 30 个不重复且按行驶顺序排列的站点');
         const stationIds = data.stationIds as string[];
-        if (before && (!base.enabled || JSON.stringify((before as Route).stationIds)!==JSON.stringify(stationIds)) && db.prepare(`SELECT 1 FROM dispatch_plans p JOIN catalog_items t ON t.id=p.trip_id WHERE json_extract(t.body,'$.routeId')=? AND p.end_at>=? LIMIT 1`).get(id!,new Date().toISOString())) throw new ConflictException('线路有关联调度安排，不能直接停用或调整站序');
-        if (before && JSON.stringify((before as Route).stationIds) !== JSON.stringify(stationIds) && db.prepare(`SELECT 1 FROM bus_reservations r JOIN catalog_items t ON t.id = r.trip_id WHERE json_extract(t.body, '$.routeId') = ? AND r.state IN ('HELD','SOLD') LIMIT 1`).get(id!)) throw new ConflictException('线路仍有库存占用，不能调整站序；停用班次不会释放占用');
+        if (before?.enabled && !base.enabled && data.draftOnly !== true && db.prepare(
+          `SELECT 1 FROM dispatch_plans p JOIN catalog_items t ON t.id=p.trip_id
+           WHERE json_extract(t.body,'$.routeId')=? AND p.end_at>=? LIMIT 1`
+        ).get(id!, new Date().toISOString())) throw new ConflictException('线路有关联调度安排，请使用下架停止新售');
         const stations = stationIds.map(s => this.get<Station>('stations', s));
         rejectArchived(stations);
         if (base.enabled && stations.some(s => !s.enabled)) fail('请先启用线路中的所有站点');
-        if (before && JSON.stringify((before as Route).stationIds) !== JSON.stringify(stationIds) && this.all<Trip>('trips').some(t => t.routeId === id && t.enabled && Date.parse(t.departureAt) > Date.now())) throw new ConflictException('线路有未来启用班次，请先停用这些班次再调整站点顺序');
         const intervalFares = (data.intervalFares ?? []) as IntervalFare[]; validateFares(stationIds, intervalFares);
-        item = { ...base, name: str(data.name, '线路名称', 60), stationIds, intervalFares };
+        item = { ...base, name: str(data.name, '线路名称', 60), stationIds, intervalFares,
+          ...routeFields(before as Route | null, data, stationIds, intervalFares, base.enabled) };
       } else {
         const routeId = str(data.routeId, '所属线路', 80);
-        const route = this.get<Route>('routes', routeId);
+        const current = this.get<Route>('routes', routeId);
+        const route = before && (before as Trip).routeId === routeId ? tripRoute(current, before as Trip) : current;
         if (route.deleted) throw new ConflictException('线路已删除');
         if (base.enabled && (!route.enabled || route.stationIds.some(s => !this.get<Station>('stations', s).enabled))) fail('请先启用所属线路和全部站点');
         const stopTimes = data.stopTimes as StopTime[] | undefined;
@@ -342,18 +347,20 @@ export class CatalogService implements OnModuleDestroy {
         const unchangedSchedule = previous?.enabled && previous.routeId === routeId
           && departureAt === previous.departureAt && cutoffAt === previous.cutoffAt
           && JSON.stringify(previous.stopTimes) === JSON.stringify(stopTimes);
-        if (base.enabled && !unchangedSchedule && (Date.parse(stopTimes?.[stopTimes.length-2]?.departureAt ?? departureAt)-cutoffBeforeDeparture() <= Date.now() || Date.parse(departureAt) > Date.now() + 366 * day)) fail('启用班次须在未来且不超过 366 天，截止时间尚未到达');
-        item = { ...base, routeId, departureAt, cutoffAt, fareFen: integer(data.fareFen, '全程参考价（分）', 0, 10000000), capacity: integer(data.capacity, '计划容量', 1, 200), ...(stopTimes ? {stopTimes} : {}) };
+        if (base.enabled && !unchangedSchedule && (Date.parse(stopTimes?.[stopTimes.length-2]?.departureAt ?? departureAt)-cutoffBeforeDeparture() <= Date.now())) fail('启用班次须在未来，截止时间尚未到达');
+        item = { ...base, routePlan: captureRoute(route), routeId, departureAt, cutoffAt, fareFen: integer(data.fareFen, '全程参考价（分）', 0, 10000000), capacity: integer(data.capacity, '计划容量', 1, 200), ...(stopTimes ? {stopTimes} : {}) };
         if (before) {
           const assigned = db.prepare(`SELECT r.body FROM dispatch_plans p JOIN dispatch_resources r ON r.id=p.vehicle_id AND r.kind='vehicles' WHERE p.trip_id=?`).get(id!);
           if (assigned && (item as Trip).capacity > JSON.parse(String(assigned.body)).seats) throw new ConflictException('班次容量不能超过已安排车辆的乘客座位数');
         }
-        if (before && db.prepare(`SELECT 1 FROM bus_reservations WHERE trip_id = ? AND state IN ('HELD','SOLD') GROUP BY from_id,to_id HAVING SUM(seats-(SELECT COUNT(*) FROM bus_ticket_releases rel WHERE rel.order_id=bus_reservations.order_id)) > ? LIMIT 1`).get(id!, (item as Trip).capacity)) throw new ConflictException('计划容量不能低于任一路段的已售及预留占用');
+        if (before && segmentInventory(db, id!, route.stationIds, (item as Trip).capacity)
+          .some(segment => segment.occupied > (item as Trip).capacity)) throw new ConflictException('容量低于整班已售与锁座合计');
       }
       if (kind === 'trips') {
         (item as Trip).vehiclePlate = vehiclePlate(data.vehiclePlate ?? (before as Trip | null)?.vehiclePlate);
       }
       setCatalogState(before, item, data.salesPaused, data.hiddenFromPublic, data.publicBookingEnabled);
+      if (kind === 'routes' && data.draftOnly === true && !base.enabled) item = saveRouteDraft(before as Route | null, item as Route);
       if (kind === 'trips') {
         assertTripSlot(item as Trip, this.all<Trip>('trips'), before as Trip | null);
       }
@@ -401,19 +408,20 @@ export class CatalogService implements OnModuleDestroy {
       endDate: chinaDate(presaleEnd(Date.now())),
       routes: routes.filter(route => route.available && !route.hiddenFromPublic).map(route => {
         const paused = route.salesPaused || route.stationIds.some(id => stations.find(station => station.id === id)?.salesPaused);
+        const directory = directoryPlan(route, trips);
         const offers = trips.filter(trip => !paused && trip.routeId === route.id && trip.enabled && !trip.salesPaused)
-          .map(trip => (route.intervalFares || []).filter(fare => {
-            const legs = trip.segments.slice(route.stationIds.indexOf(fare.fromId), route.stationIds.indexOf(fare.toId));
-            return legs.length > 0 && legs.every(leg => leg.remaining > 0);
-          }).map(fare => sale(route.stationIds, trip.stopTimes, route.intervalFares, fare.fromId, fare.toId))
-            .filter(offer => offer !== null))
+          .map(trip => {
+            const plan = tripRoute(route, trip);
+            return (plan.intervalFares ?? []).map(fare => sale(plan.stationIds, trip.stopTimes,
+              plan.intervalFares, fare.fromId, fare.toId)).filter(offer => offer !== null);
+          })
           .filter(offer => offer.length > 0);
         return {
           id: route.id,
           name: route.name,
-          stations: route.stationIds.map(id => stations.find(station => station.id === id)!),
-          intervalFares: (route.intervalFares || []).filter(fare => fare.fareFen > 0),
-          nextDate: offers.flatMap(trip => trip.map(offer => offer.departureAt.slice(0, 10))).sort()[0] || '',
+          stations: directory.stationIds.flatMap(id => stations.filter(station => station.id === id)),
+          intervalFares: directory.intervalFares, historicalDirections: directory.historicalDirections,
+          nextDate: offers.flatMap(trip => trip.map(offer => offer.boardingDate)).sort()[0] || '',
           tripCount: offers.length,
         };
       }),
@@ -424,12 +432,13 @@ export class CatalogService implements OnModuleDestroy {
     if (!route) throw new NotFoundException('线路已停用或站点不可用，请返回刷新');
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date || date < chinaDate() || date > chinaDate(presaleEnd(Date.now()))) fail('请选择预售窗口内的有效日期');
     const start = route.stations.findIndex(s => s.id === from), end = route.stations.findIndex(s => s.id === to);
-    if (start < 0 || end <= start) fail('上车站须在下车站之前，请按线路方向选择');
+    if (start < 0 || end < 0 || (end <= start && !route.historicalDirections.some(([a,b]) => a === from && b === to))) fail('上车站须在下车站之前，请按线路方向选择');
     const source = this.get<Route>('routes', routeId);
-    const trips = this.all<Trip>('trips').filter(t=>t.enabled && t.routeId===routeId).flatMap(t=>{
-      const offer=sale(source.stationIds,t.stopTimes,source.intervalFares,String(from),String(to));
+    const trips = this.all<Trip>('trips').filter(t => t.routeId === routeId && t.enabled && !t.archivedAt && !t.suspension && !tripSuspended(this.db(), t.id)).flatMap(t=>{
+      const plan = tripRoute(source, t);
+      const offer=sale(plan.stationIds,t.stopTimes,plan.intervalFares,String(from),String(to));
       const salesPaused = !!(t.salesPaused || source.salesPaused || route.stations.some(station => station.salesPaused));
-      return offer && offer.departureAt.slice(0,10)===date ? [{id:t.id,...offer,salesPaused,bookingEnabled:!salesPaused,vehiclePlate:t.vehiclePlate || '',originDepartureAt:t.departureAt,remaining:Math.min(...segmentInventory(this.db(),t.id,source.stationIds,t.capacity).slice(start,end).map(s=>s.remaining))}] : [];
+      return offer && offer.boardingDate===date ? [{id:t.id,...offer,salesPaused,bookingEnabled:!salesPaused,vehiclePlate:t.vehiclePlate || '',originDepartureAt:t.departureAt,remaining:Math.min(...segmentInventory(this.db(),t.id,plan.stationIds,t.capacity).map(s=>s.remaining))}] : [];
     }).sort((a,b)=>a.departureAt.localeCompare(b.departureAt));
     return {route,date,from,to,trips,paymentEnabled:false,dataMode:'local-persisted-demo'};
   }

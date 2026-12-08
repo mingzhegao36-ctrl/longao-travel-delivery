@@ -1,7 +1,7 @@
 import type { Catalog, CatalogItem, Kind, StopTime } from './types';
 
 export function blankCatalogForm() {
-  return { id: '', version: 0, enabled: true, salesPaused: false, vehiclePlate: '', name: '', address: '', guidance: '', latitude: '', longitude: '',
+  return { id: '', version: 0, enabled: true, salesPaused: false, vehiclePlate: '', name: '', city: '', travelMinutes: {} as Record<string, number>, address: '', guidance: '', latitude: '', longitude: '',
     stationIds: [] as string[], fares: [] as { fromId: string; toId: string; yuan: string }[],
     routeId: '', capacity: 45, fare: '0.00', hiddenFromPublic: false, publicBookingEnabled: true,
     originalTimes: [] as StopTime[],
@@ -28,21 +28,22 @@ export function editCatalog(item?: CatalogItem, catalog?: Catalog): CatalogForm 
   if (!item) return form;
   Object.assign(form, { id: item.id, version: item.version, enabled: item.enabled, salesPaused: item.salesPaused === true });
   if ('name' in item) form.name = item.name;
-  if (!('stationIds' in item) && !('routeId' in item)) Object.assign(form, { address: item.address ?? '', guidance: item.guidance ?? '',
+  if (!('stationIds' in item) && !('routeId' in item)) Object.assign(form, { city: item.city ?? '', address: item.address ?? '', guidance: item.guidance ?? '',
     latitude: item.latitude === undefined ? '' : String(item.latitude),
     longitude: item.longitude === undefined ? '' : String(item.longitude) });
   if ('stationIds' in item) {
     form.publicBookingEnabled = item.publicBookingEnabled === true;
     form.hiddenFromPublic = item.hiddenFromPublic === true;
     form.stationIds = [...item.stationIds];
+    for (const [i, id] of item.stationIds.entries()) form.travelMinutes[id] = item.travelMinutes?.[i] ?? 0;
     form.fares = (item.intervalFares || []).filter(fare => fare.fareFen > 0)
       .map(fare => ({ ...fare, yuan: (fare.fareFen / 100).toFixed(2) }));
     syncFares(form);
   }
   if ('routeId' in item) {
     Object.assign(form, { routeId: item.routeId, vehiclePlate: item.vehiclePlate || '', capacity: item.capacity, fare: (item.fareFen / 100).toFixed(2) });
-    const stationIds = catalog?.routes.find(route => route.id === item.routeId)?.stationIds
-      ?? (item.stopTimes || []).map(stop => stop.stationId);
+    const stationIds = item.stopTimes?.map(stop => stop.stationId)
+      ?? catalog?.routes.find(route => route.id === item.routeId)?.stationIds ?? [];
     form.originalTimes = item.stopTimes || [];
     form.times = stationIds.map(stationId => {
       const stop = item.stopTimes?.find(time => time.stationId === stationId);
@@ -63,10 +64,11 @@ export function catalogPayload(kind: Kind, form: CatalogForm, catalog: Catalog) 
     throw new Error('请先移除线路中的已删除站点');
   }
   const base = { enabled: form.enabled, salesPaused: form.salesPaused, ...(form.id ? { version: form.version } : {}) };
-  if (kind === 'stations') return { ...base, name: form.name, address: form.address, guidance: form.guidance,
+  if (kind === 'stations') return { ...base, name: form.name, city: form.city, address: form.address, guidance: form.guidance,
     ...coordinatePayload(form.latitude, form.longitude) };
   if (kind === 'routes') return {
     ...base, name: form.name, stationIds: form.stationIds,
+    travelMinutes: form.stationIds.map((id, i) => i ? form.travelMinutes[id] ?? 0 : 0),
     hiddenFromPublic: form.hiddenFromPublic,
     publicBookingEnabled: form.publicBookingEnabled,
     salesPaused: form.hiddenFromPublic || form.salesPaused,
@@ -77,10 +79,11 @@ export function catalogPayload(kind: Kind, form: CatalogForm, catalog: Catalog) 
     }),
   };
   const route = catalog.routes.find(r => r.id === form.routeId);
-  if (!route || form.times.length !== route.stationIds.length) throw new Error('请选择线路并填写全部站点时刻。');
+  const expected = form.id && form.originalTimes.length ? form.originalTimes.map(stop => stop.stationId) : route?.stationIds;
+  if (!route || form.times.length !== expected?.length) throw new Error('请选择线路并填写全部站点时刻。');
   if (form.times.some(t => !t.arrivalAt || !t.departureAt)) throw new Error('每个站点都需要到站和发车时刻。');
   const stopTimes = form.times.map((t, i) => {
-    if (t.stationId !== route.stationIds[i]) throw new Error('线路站序已变化，请重新核对时刻。');
+    if (t.stationId !== expected[i]) throw new Error('线路站序已变化，请重新核对时刻。');
     const original = form.originalTimes.find(stop => stop.stationId === t.stationId);
     const first = i === 0, last = i === form.times.length - 1;
     const arrivalUnchanged = original && t.arrivalAt === localTime(original.arrivalAt);

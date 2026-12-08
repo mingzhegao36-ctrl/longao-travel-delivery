@@ -5,7 +5,6 @@
   >
     {{result.message}}
   </view>
-  <view wx:elif="{{result && result.tickets.length && result.dataMode !== 'mysql-tickets'}}" class="notice">本地模拟票券 · 不用于实际乘车，仅可本地模拟核销</view>
   <view wx:if="{{error}}" class="error-box ui-state-card">{{error}}</view>
   <button wx:if="{{needsLogin}}" bindtap="login" class="primary-button btn-primary">
     登录后查看

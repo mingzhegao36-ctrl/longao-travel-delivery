@@ -53,7 +53,7 @@
       <view wx:if="{{canPay && refundNotice}}">{{refundNotice}}</view>
       <view wx:if="{{queryNotice}}">{{queryNotice}}</view>
       <button wx:if="{{canPay}}" class="primary-button btn-primary" bindtap="pay" loading="{{busy}}" disabled="{{busy}}">
-        {{order.paymentMode === 'LOCAL_SIMULATION' ? '模拟支付（不扣款）' : '微信支付'}} ¥{{total}}
+        {{order.paymentMode === 'LOCAL_SIMULATION' ? '确认支付（不扣款）' : '微信支付'}} ¥{{total}}
       </button>
       <button wx:if="{{canCancel}}" class="order-link" bindtap="cancelOrder" disabled="{{busy}}">
         {{order.closeReason ? '继续核对取消结果' : '取消未付款订单'}}

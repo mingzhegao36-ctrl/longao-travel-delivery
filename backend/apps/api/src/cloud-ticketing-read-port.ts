@@ -1,3 +1,4 @@
+import { requireNoTripReferences } from './trip-reference-storage.js';
 import { ConflictException } from '@nestjs/common';
 import type { SqlExecutor } from './database.service.js';
 import type { Trip } from './catalog.service.js';
@@ -106,4 +107,25 @@ export async function readTripImpactChecks(tx: SqlExecutor, appid: string, tripI
     { key: 'dispatch', label: '调度安排', count: null, detail: unknown },
     { key: 'freight', label: '未结束跟班货运订单', count: null, detail: unknown },
   ];
+}
+
+export async function hasTripOrders(tx: SqlExecutor, appid: string, tripId: string) {
+  const result = await tx.query('SELECT 1 FROM cloud_bus_orders WHERE appid=$1 AND trip_id=$2 LIMIT 1', [appid, tripId]);
+  return result.rows.length > 0;
+}
+
+export async function bookedTripIds(tx: SqlExecutor, appid: string): Promise<Set<string>> {
+  if (process.env.BUS_ORDER_STORE !== 'mysql') return new Set();
+  const result = await tx.query<{ trip_id: string }>('SELECT DISTINCT trip_id FROM cloud_bus_orders WHERE appid=$1', [appid]);
+  return new Set(result.rows.map(row => row.trip_id));
+}
+
+export function assertTripHasNoTicketingHistory(tx: SqlExecutor, appid: string, tripId: string) {
+  const hasStore = process.env.BUS_ORDER_STORE === 'mysql';
+  return requireNoTripReferences(tx, appid, tripId, [
+    { table: 'cloud_bus_orders', required: hasStore, reason: '该班次有历史订单（含取消和退款订单），不能永久删除' },
+    { table: 'cloud_bus_reservations', required: hasStore, reason: '该班次有锁座或售票库存记录，不能永久删除' },
+    { table: 'cloud_bus_incidents', required: process.env.CLOUD_BUS_AFTERSALES_ENABLED === 'true',
+      reason: '该班次已有运营异常或售后记录，不能永久删除' },
+  ]);
 }

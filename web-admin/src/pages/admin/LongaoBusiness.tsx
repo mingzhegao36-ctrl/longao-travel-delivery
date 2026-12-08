@@ -28,7 +28,6 @@ export default function LongaoBusiness() {
     {page === 'orders' && <LongaoOrders key={page} />}
     {page === 'refunds' && <LongaoRefunds />}
     {page === 'routes' && <LongaoCatalog key={page} kind="routes" />}
-    {page === 'stations' && <LongaoCatalog key={page} kind="stations" />}
     {page === 'schedules' && <LongaoCatalog key={page} kind="trips" />}
     {page === 'rules' && <LongaoRules />}
     {page === 'batch-schedules' && <LongaoSchedule />}

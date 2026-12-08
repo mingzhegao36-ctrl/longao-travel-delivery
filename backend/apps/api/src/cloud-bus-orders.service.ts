@@ -1,3 +1,4 @@
+import { tripRoute } from './trip-route-plan.js';
 import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger,
   NotFoundException, ServiceUnavailableException, type OnModuleDestroy, type OnModuleInit,
@@ -32,10 +33,12 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
   constructor(@Inject(DatabaseService) private readonly db:DatabaseService,@Inject(CloudCatalogService) private readonly catalog:CloudCatalogService,@Inject(CloudTravellersService) private readonly travellers:CloudTravellersService) {}
   async initialize(){if(this.db.dialect!=='mysql')throw new ServiceUnavailableException('云订单需要MySQL');for(const sql of cloudBusSchema)await this.db.query(sql);}
   private ready(){if(!cloudBusConfigured()||this.db.dialect!=='mysql')throw new ServiceUnavailableException('云订单尚未配置');}
-  private buyer(owner: string, routeId: string, rows: { kind: string; body: Route | Station | Trip }[]) {
+  private buyer(owner: string, tripId: string, rows: { kind: string; body: Route | Station | Trip }[]) {
     this.ready();
     if (!cloudBookingEnabled()) throw new ServiceUnavailableException('当前尚未开放新预订');
-    const route = rows.find(row => row.kind === 'routes' && row.body.id === routeId)?.body as Route | undefined;
+    const trip = rows.find(row => row.kind === 'trips' && row.body.id === tripId)?.body as Trip | undefined;
+    const current = rows.find(row => row.kind === 'routes' && row.body.id === trip?.routeId)?.body as Route | undefined;
+    const route = current && trip && tripRoute(current, trip);
     const stations = rows.filter(row => row.kind === 'stations').map(row => row.body as Station);
     if (!mayCreateBusOrder(owner, route, stations)) {
       throw new ForbiddenException('该线路尚未向当前账号开放预订');
@@ -68,7 +71,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
     return this.catalog.readSnapshot(async (tx, appid, rows) => {
       const selection = await this.catalog.orderSelection(tx, appid, rows,
         field(data.tripId, '班次', 36), field(data.fromId, '上车站', 36), field(data.toId, '下车站', 36));
-      this.buyer(owner, selection.routeId, rows);
+      this.buyer(owner, selection.tripId, rows);
       const people = await this.travellers.readPeople(tx, appid, owner);
       if (data.selectionVersion !== selection.selectionVersion) throw new ConflictException('班次或价格已变更，请刷新');
       const selected = this.people(people, references);
@@ -118,7 +121,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
         throw new ConflictException('上一次提交已结束，请重新选择班次');
       }
       const selection = await this.catalog.orderSelection(tx, appid, rows, canonical.tripId, canonical.fromId, canonical.toId);
-      this.buyer(owner, selection.routeId, rows);
+      this.buyer(owner, selection.tripId, rows);
       if (selection.selectionVersion !== canonical.selectionVersion)
         throw new ConflictException('班次或区间价格已更新，请刷新');
       const passengers = this.people(people, canonical.passengerRefs);

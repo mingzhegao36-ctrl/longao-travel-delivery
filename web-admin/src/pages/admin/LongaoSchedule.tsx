@@ -1,17 +1,24 @@
+import { CalendarCheck, Upload } from 'lucide-react';
+import { ShuttleDialog } from './ShuttleDialog';
+import CatalogImport from './CatalogImport';
+import { localTime } from '@/lib/longao/catalog-form';
+import ServiceCalendar from './ServiceCalendar';
+import { localDay } from './bus-directory-labels';
+import { routeLabel } from './bus-directory-labels';
 import DepartureTimePicker from '@/components/DepartureTimePicker';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { usePendingRequest } from './use-pending-request';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLongaoAuth } from '@/hooks/longao-auth-context';
 import { ApiError } from '@/lib/longao/staff-api';
 import type { Catalog } from '@/lib/longao/types';
-import { chinaTime } from '@/lib/longao/types';
-import { type BannerNotice, StatusBanner, StatusBadge, BusinessHeading, BusinessTable, field, panel, primaryButton, secondaryButton } from '@/components/BusinessUI';
+import { type BannerNotice, StatusBanner, field, panel, primaryButton, secondaryButton } from '@/components/BusinessUI';
 
 interface ScheduleInput {
   routeId: string;
   startDate: string;
   endDate: string;
+  dates?: string[];
   departures: string[];
   capacity: number;
   vehiclePlate: string;
@@ -22,9 +29,11 @@ interface Preview {
   createCount: number;
   existingCount: number;
   cutoffCount: number;
-  candidates: { date: string; departureAt: string; arrivalAt: string; status: string }[];
+  conflictCount: number;
+  candidates: { date: string; departureAt: string; arrivalAt: string; status: string; reason?: string }[];
 }
 interface Pending {
+  firstDay?: string;
   key: string;
   body: ScheduleInput & { requestKey: string; previewToken: string; reason: string };
 }
@@ -32,8 +41,8 @@ interface Pending {
 type Vehicle = { id: string; plate: string; seats: number; enabled: boolean };
 
 function canSchedule(route: Catalog['routes'][number], catalog: Catalog) {
-  return route.available ?? (route.enabled && !route.deleted && route.stationIds.length >= 2 &&
-    route.stationIds.every(id => catalog.stations.some(s => s.id === id && s.enabled && !s.deleted)));
+  return route.publicBookingEnabled !== false && !route.salesPaused && !route.hiddenFromPublic && (route.available ?? (route.enabled && !route.deleted && route.stationIds.length >= 2 &&
+    route.stationIds.every(id => catalog.stations.some(s => s.id === id && s.enabled && !s.deleted))));
 }
 
 function increasingStops(stops: ScheduleInput['stopOffsets']) {
@@ -42,11 +51,12 @@ function increasingStops(stops: ScheduleInput['stopOffsets']) {
 }
 
 function routeDefaults(catalog: Catalog, routeId: string, vehicles: Vehicle[]) {
-  const ids = catalog.routes.find(route => route.id === routeId)?.stationIds || [];
+  const route = catalog.routes.find(route => route.id === routeId);
+  const ids = route?.stationIds ?? [];
   const trips = catalog.trips.filter(trip => trip.routeId === routeId && trip.enabled && !trip.suspension && Number.isFinite(Date.parse(trip.departureAt)))
     .sort((a, b) => Date.parse(b.departureAt) - Date.parse(a.departureAt));
   const defaults = { routeId, capacity: 45, vehiclePlate: '', departures: [] as string[],
-    stopOffsets: ids.map(stationId => ({ stationId, arrivalMinutes: 0, departureMinutes: 0 })) };
+    stopOffsets: ids.map((stationId, i) => ({ stationId, arrivalMinutes: route?.travelMinutes?.[i] ?? 0, departureMinutes: route?.travelMinutes?.[i] ?? 0 })) };
   let latestDay = '';
   for (const trip of trips) {
     const local = new Date(Date.parse(trip.departureAt) + 8 * 3600000).toISOString();
@@ -63,7 +73,7 @@ function routeDefaults(catalog: Catalog, routeId: string, vehicles: Vehicle[]) {
     if (!increasingStops(offsets) || !offsets.every(stop => stop.departureMinutes <= 1440) || offsets[offsets.length - 1].arrivalMinutes < 1) continue;
     if (!latestDay) {
       latestDay = day;
-      defaults.stopOffsets = offsets;
+      if (!route?.travelMinutes) defaults.stopOffsets = offsets;
       defaults.capacity = Number.isInteger(trip.capacity) && trip.capacity >= 1 && trip.capacity <= 200 ? trip.capacity : 45;
       defaults.vehiclePlate = vehicles.find(v => v.enabled && v.plate === trip.vehiclePlate)?.plate || '';
     }
@@ -92,15 +102,19 @@ function arrivalExample(first: string | undefined, minutes: number, origin: stri
 
 export default function LongaoSchedule() {
   const { api, me } = useLongaoAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const selectedDate = params.get('date') || '';
+  const single = params.get('single') === '1';
+  const [confirming, setConfirming] = useState(false);
+  const revision = useRef(0);
+  const writing = useRef(false);
   const initialRoute = params.get('routeId') || '';
-  const [publishedRoute, setPublishedRoute] = useState('');
   const [catalog, setCatalog] = useState<Catalog>({ routes: [], trips: [], stations: [] });
+  const [ready, setReady] = useState(false);
   const [fleetFailed, setFleetFailed] = useState(false);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [input, setInput] = useState<ScheduleInput>({ routeId: '', startDate: '', endDate: '', departures: [], capacity: 45, vehiclePlate: '', stopOffsets: [] });
-  const [reused, setReused] = useState(false);
-  const previewSection = useRef<HTMLElement>(null);
   const [reason, setReason] = useState('日常批量排班');
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
@@ -121,36 +135,41 @@ export default function LongaoSchedule() {
   const selectRoute = useCallback((routeId: string, directory: Catalog, fleet: Vehicle[]) => {
     const validRoute = directory.routes.find(route => route.id === routeId && canSchedule(route, directory));
     const defaults = routeDefaults(directory, validRoute?.id ?? '', fleet);
-    const now = Date.now();
-    setInput(old => ({ ...old, ...defaults, ...(!old.startDate && !old.endDate && routeId
-      ? { startDate: beijingDateAfter(0, now), endDate: beijingDateAfter(Math.min(7, saleRules(directory).presaleDays) - 1, now) } : {}) }));
-    setReused(defaults.departures.length > 0);
+    setInput(old => {
+      const dates = old.dates ?? (selectedDate >= localDay() ? [selectedDate] : []);
+      const departures = single ? [] : defaults.departures.length ? defaults.departures : ['07:30', '10:00'];
+      return { ...old, ...defaults, departures, dates, startDate: dates[0] ?? '', endDate: dates.at(-1) ?? '' };
+    });
+    revision.current++;
     setPreview(undefined);
-  }, []);
-  useEffect(() => {
-    if (preview) previewSection.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [preview]);
+  }, [selectedDate, single]);
   useEffect(() => {
     let active = true;
+    setReady(false);
     void load().then(({ directory, fleet }) => {
-      if (!active || !initialRoute) return;
-      selectRoute(initialRoute, directory, fleet);
-      if (!directory.routes.some(route => route.id === initialRoute && canSchedule(route, directory))) {
+      if (!active) return;
+      selectRoute(initialRoute || directory.routes.find(r => canSchedule(r, directory))?.id || '', directory, fleet);
+      setReady(true);
+      if (initialRoute && !directory.routes.some(route => route.id === initialRoute && canSchedule(route, directory))) {
         setMessage({ tone: 'error', text: '该线路当前不可排班，请重新选择可用线路。' });
       }
     }).catch(err => { if (active) setMessage({ tone: 'error', text: err.message }); });
     return () => { active = false; };
   }, [load, initialRoute, selectRoute]);
   function change(patch: Partial<ScheduleInput>) {
+    revision.current++;
+    setConfirming(false);
     setInput(old => ({ ...old, ...patch }));
     setPreview(undefined);
   }
   async function run(work: () => Promise<void>) {
     setBusy(true);
-    setPublishedRoute('');
     setMessage(undefined);
     try { await work(); } catch (err) { setMessage({ tone: 'error', text: err instanceof Error ? err.message : '操作未完成' }); }
     finally { setBusy(false); }
+  }
+  function openTrips(routeId: string, date: string) {
+    navigate('/admin/schedules?' + new URLSearchParams({ routeId, date }));
   }
   async function publish(entry: Pending) {
     try {
@@ -159,8 +178,9 @@ export default function LongaoSchedule() {
       );
       if (!clear(entry)) return;
       setPreview(undefined);
-      setPublishedRoute(entry.body.routeId);
-      setMessage({ tone: 'info', text: `已发布 ${result.createdTripIds.length} 个班次，已有 ${result.existingTripIds.length} 个，跳过 ${result.skippedCount} 个。小程序可按售票规则查询。` });
+      setConfirming(false);
+      if (result.createdTripIds.length) openTrips(entry.body.routeId, entry.firstDay || entry.body.dates?.[0] || entry.body.startDate);
+      else setMessage({ tone: 'info', text: '本批没有可新增的班次，请重新预览。' });
     } catch (err) {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408) {
         if (!clear(entry)) return;
@@ -172,19 +192,37 @@ export default function LongaoSchedule() {
   const now = Date.now();
   const today = beijingDateAfter(0, now);
   const { presaleDays, cutoffMinutes, batchLimit } = saleRules(catalog);
-  const lastDate = beijingDateAfter(presaleDays - 1, now);
-  const ranges = [...[7, 14, 21].filter(days => days < presaleDays), presaleDays];
+
+
   const plannedCount = input.startDate && input.endDate >= input.startDate && input.departures.length
-    ? ((Date.parse(input.endDate) - Date.parse(input.startDate)) / 86400000 + 1) * input.departures.length
+    ? (input.dates?.length ?? ((Date.parse(input.endDate) - Date.parse(input.startDate)) / 86400000 + 1)) * input.departures.length
     : 0;
   const overLimit = plannedCount > batchLimit;
   const stops = input.stopOffsets;
   const stationName = (id?: string) => catalog.stations.find(station => station.id === id)?.name || '';
   const last = stops[stops.length - 1];
+  const [previewError, setPreviewError] = useState('');
+  useEffect(() => {
+    setPreviewError('');
+    if (pending || !input.routeId || !input.dates?.length || !input.departures.length ||
+        overLimit || !last?.arrivalMinutes || !increasingStops(input.stopOffsets)) return;
+    let current = true;
+    const generation = revision.current;
+    const timer = window.setTimeout(() => {
+      api.request<Preview>('/admin/catalog/schedule/preview', 'POST', input)
+        .then(result => { if (current && generation === revision.current) setPreview(result); })
+        .catch(error => { if (current && generation === revision.current) setPreviewError(error instanceof Error ? error.message : '预览失败，请重试'); });
+    }, 300);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [api, input, last?.arrivalMinutes, overLimit, pending]);
   const example = arrivalExample(input.departures[0], last?.arrivalMinutes || 0, stationName(stops[0]?.stationId), stationName(last?.stationId));
-  return <>
-    <BusinessHeading title="批量排班" description="选线路、定日期和发车时间，系统按车程自动生成全部班次。" />
-    {message && <StatusBanner tone={message.tone} className="mb-5">{message.text}{publishedRoute && <Link className="ml-2 underline" to={'/admin/schedules?routeId=' + encodeURIComponent(publishedRoute)}>去班次管理查看</Link>}</StatusBanner>}
+  if (params.get('view') === 'import') return <div className="shuttle-view"><CatalogImport kind="trips" catalog={catalog} ready={ready}
+    loadError={message?.tone === 'error' ? message.text : undefined}
+    reload={async () => { await load(); setReady(true); }} back={() => { const next = new URLSearchParams(params); next.delete('view'); setParams(next); }} parent="批量排班" /></div>;
+  return <div className="shuttle-view">
+    <header className="titlebar"><div><h1>批量排班</h1><p>在日历上点选发车日，为选中的日期安排一个或多个发车时刻。</p></div>
+      <button onClick={() => { const next = new URLSearchParams(params); next.set('view','import'); setParams(next); }}><Upload />从 Excel 导入</button></header>
+    {message && <StatusBanner tone={message.tone} className="mb-5">{message.text}</StatusBanner>}
     {pending && <section className={panel + ' mb-6'}>
       <p>上一批发布结果待核对。放弃核对将解锁操作并刷新线路和车辆，请重新预览后发布。</p>
       <div className="mt-3 flex flex-wrap gap-3">
@@ -193,7 +231,7 @@ export default function LongaoSchedule() {
             await api.request('/admin/catalog/schedule/results/' + pending.key);
             if (!clear(pending)) return;
             setPreview(undefined);
-            setPublishedRoute(pending.body.routeId);
+            openTrips(pending.body.routeId, pending.firstDay || pending.body.dates?.[0] || pending.body.startDate);
             setMessage({ tone: 'info', text: '原批次已发布，请到班次管理查看。' });
           } catch (err) {
             if (!isCurrent(pending)) return;
@@ -211,47 +249,39 @@ export default function LongaoSchedule() {
         }}>放弃并解锁</button>
       </div>
     </section>}
-    <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      <span>当前售票规则：预售 {presaleDays} 天 · 提前 {cutoffMinutes} 分钟停售 · 单次上限 {batchLimit} 班</span>
-      <Link className="text-primary underline" to="/admin/rules">调整规则</Link>
-    </div>
-    <form className={panel + ' mb-6 space-y-5'} onSubmit={event => {
+    <div className="batchgrid"><form id="shuttle-schedule" className="panel" onSubmit={event => {
       event.preventDefault();
       if (busy || pending || overLimit) return;
       void run(async () => {
-        if (input.startDate < today || input.endDate > lastDate || input.startDate > input.endDate)
-          throw new Error('请选择预售期内有效的起止日期。');
+        if (input.startDate < today || input.startDate > input.endDate)
+          throw new Error('请选择有效的未来排班日期。');
+        if (!input.dates?.length) throw new Error('请选择排班日期。');
         if (!input.departures.length) throw new Error('请至少选一个发车时刻。');
         if (!last || last.arrivalMinutes < 1) throw new Error('请填写全程车程，至少 1 分钟。');
         setPreview(undefined);
         if (!increasingStops(stops)) throw new Error('下一站到达须晚于上一站发车。');
-        setPreview(await api.request<Preview>('/admin/catalog/schedule/preview', 'POST', input));
+        const generation = ++revision.current;
+        const value = await api.request<Preview>('/admin/catalog/schedule/preview', 'POST', input);
+        if (generation === revision.current) setPreview(value);
       });
     }}>
-      <fieldset disabled={busy || !!pending} className="space-y-5">
-        <label className="block space-y-2 text-sm">线路<select required className={field} value={input.routeId} onChange={event => {
-          setMessage(undefined);
-          selectRoute(event.target.value, catalog, vehicles);
-        }}><option value="">请选择线路</option>{catalog.routes.filter(route => canSchedule(route, catalog)).map(route => <option key={route.id} value={route.id}>{route.name}</option>)}</select></label>
-        {reused && <p role="status" className="text-sm text-on-surface-variant">已带入该线路最近排班配置，可直接微调后预览。</p>}
-        <fieldset className="space-y-3">
-          <legend className="text-sm font-semibold">排班日期</legend>
-          <div className="flex flex-wrap gap-2">{ranges.map(days => {
-            const endDate = beijingDateAfter(days - 1, now);
-            const active = input.startDate === today && input.endDate === endDate;
-            return <button type="button" key={days} aria-pressed={active} className={active ? primaryButton : secondaryButton}
-              onClick={() => change({ startDate: today, endDate })}>未来 {days} 天{days === presaleDays ? '（满预售期）' : ''}</button>;
-          })}</div>
-          <div className="flex flex-wrap gap-3">{(['startDate', 'endDate'] as const).map(key => <label key={key} className="text-sm">{key === 'startDate' ? '开始日期' : '结束日期'}<input required type="date" min={today} max={lastDate} className={field} value={input[key]} onChange={event => change({ [key]: event.target.value })} /></label>)}</div>
-        </fieldset>
+      <header className="panelhead"><h2>排班画板</h2></header><fieldset disabled={!ready || busy || !!pending}>
+        <div className="section"><label><b>运营线路 </b><select aria-label="运营线路" required value={input.routeId} onChange={e => {
+          setMessage(undefined); selectRoute(e.target.value, catalog, vehicles);
+        }}><option value="">请选择线路</option>{catalog.routes.filter(r => canSchedule(r, catalog)).map(r =>
+          <option key={r.id} value={r.id}>{routeLabel(r, catalog)}</option>)}</select></label></div>
+        <div className="section"><ServiceCalendar multiple initialMonth={selectedDate >= today ? selectedDate : undefined} dates={input.dates ?? []}
+          onChange={dates => change({ dates, startDate: dates[0] ?? '', endDate: dates.at(-1) ?? '' })} /></div>
         <DepartureTimePicker key={input.routeId} times={input.departures} onChange={departures => change({ departures })} />
-        <div className="grid max-w-xl grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
-          <label className="block space-y-2 text-sm">车辆<select className={field} value={input.vehiclePlate} onChange={event => {
-            const vehicle = vehicles.find(item => item.plate === event.target.value);
-            change({ vehiclePlate: event.target.value, ...(vehicle ? { capacity: vehicle.seats } : {}) });
-          }}><option value="">暂不指定车辆</option>{vehicles.filter(item => item.enabled).map(item => <option key={item.id} value={item.plate}>{item.plate} · {item.seats} 座</option>)}</select>{fleetFailed && <small role="status">车队读取失败，可暂不指定车辆。</small>}</label>
-          <label className="block space-y-2 text-sm">计划座位<input required type="number" min="1" max="200" className={field} value={input.capacity} onChange={event => change({ capacity: Number(event.target.value) })} /></label>
-        </div>
+        <div className="section between"><b>单班座位</b><label><input required aria-label="单班座位" type="number" min="1" max="200"
+          value={input.capacity || ''} onChange={e => change({ capacity: Number(e.target.value) })} /> 座</label></div>
+        <details className="section plan-options" open={last && !last.arrivalMinutes || undefined}><summary>车辆与行程设置</summary>
+        <label className="minirow">车辆<select value={input.vehiclePlate} onChange={e => {
+          const vehicle = vehicles.find(v => v.plate === e.target.value);
+          change({ vehiclePlate: e.target.value, ...(vehicle ? { capacity: vehicle.seats } : {}) });
+        }}><option value="">待调度</option>{vehicles.filter(v => v.enabled).map(v => <option key={v.id || v.plate} value={v.plate}>{v.plate} · {v.seats} 座</option>)}</select></label>
+        {fleetFailed && <small role="status">车队读取失败，可暂不指定车辆。</small>}
+        <details className="sh-offsets" open={!!last && last.arrivalMinutes < 1 || undefined}><summary>逐站行程时间</summary>
         {stops.map((stop, index) => {
           const name = stationName(stop.stationId);
           if (index === 0) return <p key={stop.stationId} className="text-sm">始发站 · {name}（按发车时刻准点发车）</p>;
@@ -287,8 +317,13 @@ export default function LongaoSchedule() {
             </div>
           </fieldset>;
         })}
+        </details>
         {example && <p aria-live="polite" className="text-sm font-medium">{example}</p>}
-        <details><summary className="cursor-pointer text-sm">更多选项 · 发布原因：{reason}</summary>
+        <details><summary className="cursor-pointer text-sm">发布设置</summary>    <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <span>当前售票规则：预售 {presaleDays} 天 · 提前 {cutoffMinutes} 分钟停售 · 单次上限 {batchLimit} 班</span>
+      <Link className="text-primary underline" to="/admin/rules">调整规则</Link>
+    </div>
+
           <label className="mt-2 block space-y-2 text-sm">发布原因<input required maxLength={200} className={field} value={reason} onChange={event => setReason(event.target.value)} /></label>
         </details>
         <div className="flex flex-wrap items-center gap-3">
@@ -296,19 +331,32 @@ export default function LongaoSchedule() {
           <span aria-live="polite" className="text-sm">预计 {plannedCount} 班 / 上限 {batchLimit} 班</span>
         </div>
         {overLimit && <StatusBanner tone="error">超出单次排班上限，请缩短日期、减少发车时刻，或前往售票规则调整上限。</StatusBanner>}
-      </fieldset>
+      </details></fieldset>
     </form>
-    {preview && <section ref={previewSection} className="scroll-mt-4 space-y-5">
-      <p>待新增 {preview.createCount} 个 · 已有 {preview.existingCount} 个 · 已停售 {preview.cutoffCount} 个。发布时将重新检查车辆、容量和时段冲突。</p>
-      <BusinessTable headings={['发车时间', '到达时间', '处理结果']}>
-        {preview.candidates.map(row => <tr key={row.departureAt}><td className="whitespace-nowrap tabular-nums">{chinaTime(row.departureAt)}</td><td className="whitespace-nowrap tabular-nums">{chinaTime(row.arrivalAt)}</td><td><StatusBadge tone={row.status === 'CREATE' ? 'info' : row.status === 'CUTOFF' ? 'warn' : 'neutral'}>{{ CREATE: '待新增', EXISTS: '已存在', CUTOFF: '已停售，跳过' }[row.status] || row.status}</StatusBadge></td></tr>)}
-      </BusinessTable>
-      <button className={primaryButton} disabled={busy || !!pending || !preview.createCount || !reason.trim()} onClick={() => void run(async () => {
-        const key = crypto.randomUUID();
-        const entry = { key, body: { ...input, requestKey: key, previewToken: preview.previewToken, reason: reason.trim() } };
-        persist(entry);
-        await publish(entry);
-      })}>确认发布这 {preview.createCount} 个班次</button>
-    </section>}
-  </>;
+    <section className="panel"><header className="panelhead"><h2>生成预览</h2><span className="pill blue">待确认</span></header>
+      <div className="metrics"><div><small>选中日期</small><b>{input.dates?.length ?? 0} 天</b></div>
+        <div><small>可生成</small><b>{preview?.createCount ?? 0} 班</b></div><div><small>将跳过</small>
+        <b>{preview ? preview.candidates.filter(row => row.status !== 'CREATE').length : 0} 班</b></div></div>
+      <div className="padded"><div className="scrollarea">{preview?.candidates.map(row => <div className="fareline summary-row" key={row.departureAt}>
+        <time>{row.date} <b>{localTime(row.departureAt).slice(11)}</b></time><span className={'pill ' + (row.status === 'CREATE' ? 'live' : 'draft')}>
+          {{ CREATE: '可生成', EXISTS: '已有同线路同时刻班次', CUTOFF: '已到截售时间', CONFLICT: row.reason || '行程冲突' }[row.status]}</span></div>)}
+        {!preview && <p className="empty" role="status">{previewError || (overLimit ? '超出单次排班上限' : !plannedCount ? '待选择日期和时刻' :
+          !last?.arrivalMinutes || !increasingStops(stops) ? '请在车辆与行程设置中完善逐站时间' : '正在校验排班…')}</p>}</div></div>
+      <div className="actions"><button className="primary wide" disabled={busy || !!pending || !preview?.createCount || !reason.trim()}
+        onClick={() => setConfirming(true)}><CalendarCheck />生成并开售 {preview?.createCount ?? 0} 班</button></div>
+    </section></div>
+    {confirming && preview && <ShuttleDialog title="确认生成并开售" close={() => setConfirming(false)} footer={<>
+      <button onClick={() => setConfirming(false)}>返回</button><button className="primary" disabled={busy || !!pending} onClick={() => {
+        if (writing.current) return;
+        writing.current = true;
+        setConfirming(false);
+        void run(async () => {
+          const key = crypto.randomUUID();
+          const entry = { key, firstDay: preview.candidates.find(c => c.status === 'CREATE')?.date,
+            body: { ...input, requestKey: key, previewToken: preview.previewToken, reason: reason.trim() } };
+          persist(entry);
+          try { await publish(entry); } finally { writing.current = false; }
+        });
+      }}>确认开售</button></>}><p className="note">将新增 {preview.createCount} 班，每班 {input.capacity} 座。另有 {preview.candidates.length - preview.createCount} 班跳过。</p></ShuttleDialog>}
+  </div>;
 }

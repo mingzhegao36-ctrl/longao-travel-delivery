@@ -17,10 +17,10 @@ export function planRouteDelete(before: Route | undefined, version: number, trip
   if (!before) throw new NotFoundException('线路不存在');
   if (before.deleted) throw new ConflictException('线路已删除');
   if (before.version !== version) throw new ConflictException('线路版本已变化，请刷新目录');
-  if (before.enabled) throw new ConflictException('线路仍处于启用状态，请先停用后再删除');
+  if (before.enabled && !before.hiddenFromPublic) throw new ConflictException('线路仍处于启用状态，请先停用后再删除');
   const now = Date.now();
-  const hasActiveTrip = trips.some(trip => trip.routeId === before.id && trip.enabled && !trip.suspension
-    && !(Date.parse(trip.stopTimes?.at(-1)?.arrivalAt ?? '') < now));
-  if (hasActiveTrip) throw new ConflictException('线路仍有未结束的有效班次，请先停售或处理班次');
+  if (trips.some(trip => trip.routeId === before.id)) {
+    throw new ConflictException('线路有关联班次，须保留历史记录');
+  }
   return { ...before, enabled: false, deleted: true, version: version + 1, updatedAt: new Date(now).toISOString() };
 }

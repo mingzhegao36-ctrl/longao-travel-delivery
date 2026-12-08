@@ -1,3 +1,5 @@
+import { removeCatalogTrip, type TripDeletionReceipt } from './cloud-catalog-trip-delete.js';
+import { readFleetVehicles } from './fleet-policy.js';
 import { BadRequestException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService, type SqlExecutor } from './database.service.js';
 import { catalogKinds, type CatalogRow, type Kind, type Item } from './catalog-operation-policy.js';
@@ -11,9 +13,9 @@ import type { Station, Route, Trip } from './catalog.service.js';
 import { adjustmentSchema } from './catalog-adjustment.js';
 import { workflowSchema } from './trip-change-workflow.js';
 
-type ArchiveHooks = {
-  before(tx: SqlExecutor): Promise<Item | undefined>;
-  after(tx: SqlExecutor, item: Item): Promise<void>;
+type ArchiveHooks<T = Item> = {
+  before(tx: SqlExecutor): Promise<T | undefined>;
+  after(tx: SqlExecutor, item: T): Promise<void>;
 };
 
 export const cloudCatalogSchema = [
@@ -82,6 +84,15 @@ export class CloudCatalogService {
   deleteRoute(id: string, version: number, actor: string, hooks: ArchiveHooks) {
     return this.archive('routes', id, version, actor, hooks);
   }
+  deleteTrip(id: string, version: number, actor: string, hooks: ArchiveHooks<TripDeletionReceipt>) {
+    return this.snapshot(async (tx, appid, rows) => {
+      const replay = await hooks.before(tx);
+      if (replay) return replay;
+      const receipt = await removeCatalogTrip(tx, appid, rows, id, version, actor);
+      await hooks.after(tx, receipt);
+      return receipt;
+    });
+  }
   private archive(kind: 'routes' | 'stations', id: string, version: number, actor: string, hooks: ArchiveHooks) {
     return this.snapshot(async (tx, appid, rows) => {
       const replay = await hooks.before(tx);
@@ -112,6 +123,7 @@ export class CloudCatalogService {
     return runner((tx, appid, rows) => catalogAdjustment(tx, appid, rows, id, action, input, actor));
   }
   async save(kindValue: string, id: string | undefined, input: unknown, actor: string, hooks?: {
+    dispatch?: (tx: SqlExecutor, appid: string, rows: CatalogRow[], item: Trip) => Promise<void>;
     before: (tx: SqlExecutor) => Promise<Item | undefined>;
     after: (tx: SqlExecutor, item: Item) => Promise<void>;
   }) {
@@ -123,7 +135,8 @@ export class CloudCatalogService {
     return this.snapshot(async (tx, appid, rows) => {
       const replay = await hooks?.before(tx);
       if (replay) return replay;
-      const { before, item } = await prepareCatalogItem(tx, appid, rows, kind, id, data, enabled);
+      const { before, item } = await prepareCatalogItem(tx, appid, rows, kind, id, data, enabled, !!hooks?.dispatch);
+      if (hooks?.dispatch) await hooks.dispatch(tx, appid, rows, item as Trip);
       const body = JSON.stringify(item);
       if (before) {
         await tx.query('UPDATE cloud_catalog_items SET body=$1 WHERE appid=$2 AND kind=$3 AND id=$4', [body, appid, kind, item.id]);
@@ -137,10 +150,11 @@ export class CloudCatalogService {
     });
   }
   async schedulePreview(value: unknown) {
-    return this.readSnapshot(async (_tx, _appid, rows) => {
+    return this.readSnapshot(async (tx, appid, rows) => {
       const input = scheduleInput(value);
       const data = scheduleData(rows);
-      return previewSchedule(input, data.routes, data.stations, data.trips);
+      const vehicles = input.vehiclePlate ? await readFleetVehicles(tx, appid) : undefined;
+      return previewSchedule(input, data.routes, data.stations, data.trips, Date.now(), vehicles);
     });
   }
   async scheduleResult(actor: string, key: string) {

@@ -1,11 +1,19 @@
+import { ArrowLeft, ArrowUpRight, BusFront, CalendarPlus, Check, MapPin, Pencil, Plus, Route as RouteIcon, Save, Search, Upload } from 'lucide-react';
+import { TripList, TripManager } from './ShuttleTrips';
+import { ShuttleDialog } from './ShuttleDialog';
+import StationLibrary from './StationLibrary';
+import { localDay, routeLabel } from './bus-directory-labels';
+import ServiceCalendar from './ServiceCalendar';
+import RouteInspector from './RouteInspector';
+import RouteCanvas from './RouteCanvas';
+import CatalogImport from './CatalogImport';
 import { useEffect, useRef, useState } from 'react';
 import { useLongaoAuth } from '@/hooks/longao-auth-context';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/lib/longao/staff-api';
 import type { CatalogItem, Kind } from '@/lib/longao/types';
-import { chinaTime } from '@/lib/longao/types';
-import { catalogPayload, editCatalog, routeStationChoices, syncFares, type CatalogForm } from '@/lib/longao/catalog-form';
-import { StatusBanner, StatusBadge, actionLinkButton, BusinessHeading, BusinessModal, BusinessTable, field, panel, primaryButton, secondaryButton } from '@/components/BusinessUI';
+import { localTime, catalogPayload, editCatalog, syncFares, type CatalogForm } from '@/lib/longao/catalog-form';
+import { StatusBanner, BusinessModal, field, panel, primaryButton, secondaryButton } from '@/components/BusinessUI';
 import { LongaoTripDriver } from '@/components/LongaoTripDriver';
 import TripImpact from './TripImpact';
 import type { Trip } from '@/lib/longao/types';
@@ -14,30 +22,50 @@ import { usePendingRequest } from './use-pending-request';
 import { useCatalogDirectory } from './use-catalog-directory';
 import { StationDeleteModal, type DeleteEntry } from './StationDeleteModal';
 
-export default function CatalogPage({ kind }: { kind: Kind }) {
-  const { me } = useLongaoAuth();
-  return <LongaoCatalog key={me.principal.staffId + kind} kind={kind} />;
+function LeaveEditorDialog({ dirty, leaving, keep, leave }: {
+  dirty: boolean; leaving: boolean; keep(): void; leave(): void;
+}) {
+  const block = useBlocker(dirty);
+  if (!leaving && block.state !== 'blocked') return null;
+  const cancel = () => { keep(); if (block.state === 'blocked') block.reset(); };
+  return <ShuttleDialog title="离开线路编排？" close={cancel} footer={<>
+    <button onClick={cancel}>继续编排</button><button className="danger" onClick={() => {
+      leave(); if (block.state === 'blocked') block.proceed();
+    }}>丢弃并离开</button></>}><p className="note warn">当前画布有未保存的修改。</p></ShuttleDialog>;
 }
 
-function LongaoCatalog({ kind }: { kind: Kind }) {
-  const { api, me } = useLongaoAuth();
-  const { catalog, applyCatalog, epoch, load, busy, message, setMessage, run } = useCatalogDirectory(api);
-  const [filter, setFilter] = useState('');
+export default function CatalogPage({ kind }: { kind: Kind }) {
+  const { me } = useLongaoAuth();
   const [params] = useSearchParams();
+  const scope = kind === 'trips' ? [params.get('date'), params.get('routeId')].join('/') : '';
+  return <LongaoCatalog key={me.principal.staffId + kind + scope} kind={kind} />;
+}
+
+function LongaoCatalog({ kind, editingIds = [] }: { kind: Kind; editingIds?: string[] }) {
+  const { api, me } = useLongaoAuth();
+  const { catalog, ready, applyCatalog, epoch, load, busy, message, setMessage, run } = useCatalogDirectory(api);
+  const [selectedRoute, setSelectedRoute] = useState('');
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const requestedDay = params.get('date') || '';
+  const initialDay = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay) ? requestedDay : localDay();
+  const [selectedDay, setSelectedDay] = useState(initialDay);
+  const [selectedMonth, setSelectedMonth] = useState(initialDay.slice(0, 7));
+  const [routeStatus, setRouteStatus] = useState('');
+  const [filter, setFilter] = useState('');
   const [routeFilter, setRouteFilter] = useState(params.get('routeId') || '');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [futureOnly, setFutureOnly] = useState(false);
-  const [vehicles, setVehicles] = useState<{id: string; plate: string; seats: number; enabled: boolean}[]>([]);
   const [form, setForm] = useState<CatalogForm>();
-  const tripEditorOpen = kind === 'trips' && !!form;
+  const [tripEdit, setTripEdit] = useState<Trip>();
+  const [dialog, setDialog] = useState('');
+  const [hint, setHint] = useState('');
+  const [dirty, setDirty] = useState(false);
+  const autoName = useRef(false);
   useEffect(() => {
-    if (!tripEditorOpen) return;
-    let active = true;
-    api.request<{items: typeof vehicles}>('/admin/fleet').then(fleet => {
-      if (active) setVehicles(fleet.items.filter(vehicle => vehicle.enabled));
-    }).catch(() => { if (active) setVehicles([]); });
-    return () => { active = false; };
-  }, [api, tripEditorOpen]);
+    if (!dirty || !form || kind !== 'routes') return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [kind, form, dirty]);
   const saving = useRef(false);
   const [reason, setReason] = useState('');
   const [driverTrip, setDriverTrip] = useState('');
@@ -48,19 +76,17 @@ function LongaoCatalog({ kind }: { kind: Kind }) {
   const { pending, persist, clearKey: clearPending } = usePendingRequest<CatalogPending>(storageKey, entry => entry.key);
   const names = { routes: '线路', stations: '站点', trips: '班次' };
   function edit(item?: CatalogItem) {
-    const value = editCatalog(item, catalog);
-    if (!item && kind === 'trips') {
-      const route = catalog.routes.find(r => r.id === routeFilter);
-      if (route) {
-        value.routeId = route.id;
-        value.times = route.stationIds.map(stationId => ({ stationId, arrivalAt: '', departureAt: '' }));
-      }
-    }
+    const editing = item && 'stationIds' in item && item.draft ? { ...item, ...item.draft } : item;
+    const value = editCatalog(editing, catalog);
+    autoName.current = !item;
+    setDirty(false);
     setForm(value);
     setReason((item ? '更新' : '新增') + names[kind]);
     setMessage(undefined);
   }
   function change(patch: Partial<CatalogForm>) {
+    if ('name' in patch) autoName.current = false;
+    setDirty(true);
     setForm(value => ({ ...value, ...patch }));
   }
   function pasteCoordinates(event: React.ClipboardEvent<HTMLInputElement>) {
@@ -69,31 +95,41 @@ function LongaoCatalog({ kind }: { kind: Kind }) {
     event.preventDefault();
     change({ latitude: parts[0].trim(), longitude: parts[1].trim() });
   }
-  function moveStation(index: number, step: number) {
-    const stationIds = [...form.stationIds];
-    [stationIds[index], stationIds[index + step]] = [stationIds[index + step], stationIds[index]];
-    updateStations(stationIds);
-  }
-  function chooseStation(id: string, checked: boolean) {
-    updateStations(checked ? [...form.stationIds, id] : form.stationIds.filter(key => key !== id));
-  }
   function updateStations(stationIds: string[]) {
-    const value = { ...form, stationIds };
+    if (!form) return;
+    const travelMinutes: Record<string, number> = {};
+    let same = true;
+    stationIds.forEach((id, i) => {
+      same = same && id === form.stationIds[i];
+      if (!i) travelMinutes[id] = 0;
+      else if (same && form.travelMinutes[id] !== undefined) travelMinutes[id] = form.travelMinutes[id];
+    });
+    const name = !autoName.current ? form.name : stationIds.length > 1
+      ? (stationName(stationIds[0]) + '至' + stationName(stationIds.at(-1))).slice(0,60)
+      : stationIds.length ? stationName(stationIds[0]) + '出发' : '';
+    const value = { ...form, stationIds, name, travelMinutes };
     syncFares(value);
-    change(value);
+    setDirty(true);
+    setForm(value);
   }
-  async function save(id: string, item: ReturnType<typeof catalogPayload>, changeReason: string, notice = '已保存，目录已更新。') {
+  async function save(id: string, item: Record<string, unknown>, changeReason: string, notice = '已保存，目录已更新。', dispatch?: { token: string; driver: string }) {
     if (busy || pending || saving.current) return;
     if (!changeReason.trim()) throw new Error('请填写变更原因。');
     const generation = epoch.current;
-    const body = { item, reason: changeReason.trim() };
+    const body = { item, reason: changeReason.trim(), ...(dispatch ? { dispatch } : {}) };
     const entry = { key: crypto.randomUUID(), kind, target: id || 'new' };
     persist(entry);
     saving.current = true;
     try {
-      await api.request('/admin/catalog/' + kind + (id ? '/' + encodeURIComponent(id) : ''), 'POST', body, entry.key);
+      const saved = await api.request<CatalogItem>('/admin/catalog/' + kind + (id ? '/' + encodeURIComponent(id) : ''), 'POST', body, entry.key);
       if (generation !== epoch.current || !clearPending(entry.key)) return;
+      setDirty(false);
       setForm(undefined);
+      setTripEdit(undefined);
+      setDialog('');
+      if (kind === 'routes' && saved?.id) {
+        setFilter(''); setRouteStatus(''); setSelectedRoute(saved.id);
+      }
       await load();
       if (generation === epoch.current) setMessage({ tone: 'info', text: notice });
     } catch (err) {
@@ -104,22 +140,16 @@ function LongaoCatalog({ kind }: { kind: Kind }) {
       saving.current = false;
     }
   }
-  async function toggleEnabled(item: CatalogItem) {
-    if ('suspension' in item && item.suspension) return;
-    const draft = editCatalog(item, catalog);
-    draft.enabled = !item.enabled;
-    const payload = catalogPayload(kind, draft, catalog);
-    // Preserve the stored timestamps (including seconds) and fares when only switching availability.
-    const exact = 'routeId' in item ? { stopTimes: item.stopTimes } : 'stationIds' in item ? { intervalFares: item.intervalFares } : {};
-    const action = draft.enabled ? '启用' : '停用';
-    await save(item.id, { ...payload, ...exact, salesPaused: item.salesPaused === true }, action + names[kind], names[kind] + '已' + action + '。');
-  }
   async function toggleBooking(item: typeof catalog.routes[number]) {
     const draft = editCatalog(item, catalog);
-    draft.publicBookingEnabled = !item.publicBookingEnabled;
-    const action = draft.publicBookingEnabled ? '开放售票' : '关闭售票';
-    await save(item.id, { ...catalogPayload('routes', draft, catalog), salesPaused: item.salesPaused === true,
-      intervalFares: item.intervalFares }, action, '线路已' + action + '。');
+    const publish = !item.enabled || item.hiddenFromPublic || !item.publicBookingEnabled || item.salesPaused;
+    draft.enabled = true;
+    draft.hiddenFromPublic = !publish;
+    draft.publicBookingEnabled = publish;
+    draft.salesPaused = !publish;
+    const body = catalogPayload('routes', draft, catalog);
+    if (!item.travelMinutes && 'travelMinutes' in body) delete body.travelMinutes;
+    await save(item.id, body, publish ? '上架线路' : '下架线路');
   }
   async function lookupSave() {
     if (!pending || pending.action === 'delete') return;
@@ -128,44 +158,144 @@ function LongaoCatalog({ kind }: { kind: Kind }) {
     await api.request('/admin/catalog/results/' + pending.key + '?' + query);
     if (generation !== epoch.current || !clearPending(pending.key)) return;
     setForm(undefined);
+    setTripEdit(undefined);
+    setDirty(false);
     await load();
     if (generation === epoch.current) setMessage({ tone: 'info', text: '原保存结果已核对。' });
   }
   const deleteEntry = pending?.action === 'delete' ? pending : undefined;
-  const deleteKind = deleteEntry?.kind ?? (kind === 'routes' ? 'routes' : 'stations');
-  const stationName = (id: string) => catalog.stations.find(s => s.id === id)?.name
-    ?? (catalog.archivedStationNames?.[id] ? catalog.archivedStationNames[id] + '（已删除）' : id);
-  const choices = routeStationChoices(catalog, form?.stationIds ?? []);
-  const routeName = (id: string) => catalog.routes.find(route => route.id === id)?.name
-    ?? (catalog.archivedRouteNames?.[id] ? catalog.archivedRouteNames[id] + '（已删除）' : id);
-  const label = (item: CatalogItem) => 'name' in item ? item.name : routeName(item.routeId);
-  const rows = catalog[kind].filter(item => label(item).includes(filter) && (!('routeId' in item) || (
-    (!routeFilter || item.routeId === routeFilter) && (!futureOnly || Date.parse(item.departureAt) > Date.now()) &&
-    (!statusFilter || statusFilter === (!item.enabled ? 'disabled' : item.salesPaused ? 'paused' : 'enabled'))
-  )));
-  const queryFor = (id: string) => id ? '?routeId=' + encodeURIComponent(id) : '';
-  const title = kind === 'routes' ? '线路管理' : kind === 'stations' ? '站点管理' : '班次管理';
+  const deleteKind = deleteEntry?.kind ?? kind;
+  const deleteTarget = catalog[deleteKind].find(item => item.id === deleting);
+  const stationName = (id?: string) => catalog.stations.find(s => s.id === id)?.name
+    ?? (id && catalog.archivedStationNames?.[id] ? catalog.archivedStationNames[id] + '（已删除）' : '历史记录');
+  const routeState = (route: typeof catalog.routes[number]) =>
+    !route.enabled ? '草稿' : route.salesPaused || route.hiddenFromPublic || !route.publicBookingEnabled ? '已下架' : '已上架';
+  const visibleRoutes = catalog.routes.filter(route =>
+    (!routeStatus || routeState(route) === routeStatus) &&
+    [route.name, ...route.stationIds.map(stationName)].some(name => name.toLowerCase().includes(filter.trim().toLowerCase())));
+  const selected = visibleRoutes.find(r => r.id === selectedRoute) ?? visibleRoutes[0];
+  const calendarCounts: Record<string, number> = {};
+  for (const trip of catalog.trips) {
+    const day = localTime(trip.departureAt).slice(0, 10);
+    if (!trip.cancelledAt && !trip.suspension && (!routeFilter || routeFilter === trip.routeId)) {
+      calendarCounts[day] = (calendarCounts[day] ?? 0) + 1;
+    }
+  }
+  const batchQuery = new URLSearchParams();
+  if (routeFilter) batchQuery.set('routeId', routeFilter);
+  if (selectedDay) batchQuery.set('date', selectedDay);
+  const batchPath = '/admin/batch-schedules?' + batchQuery;
+  const stationView = dialog === 'stations' || (kind === 'routes' && params.get('view') === 'stations');
+  const title = kind === 'routes' ? '线路管理' : kind === 'stations' ? '站点库' : '班次管理';
+  const linked = catalog.trips.filter(t => t.routeId === (form?.id || selected?.id));
+  const unavailable = busy || !!pending;
+  function checkDelete(item: CatalogItem) {
+    if ('stationIds' in item && linked.length) {
+      setHint('该线路还有 ' + linked.length + ' 个班次。点击发车时刻查看班次。无订单、锁座和履约记录的班次可永久删除，全部移除后可删除线路。');
+      setDialog('线路已关联班次');
+    } else if (kind === 'stations') {
+      const routes = catalog.routes.filter(r => r.stationIds.includes(item.id) || r.draft?.stationIds.includes(item.id));
+      const trips = catalog.trips.filter(t => t.stopTimes?.some(s => s.stationId === item.id));
+      if (routes.length || trips.length || editingIds.includes(item.id)) {
+        setHint(['“' + stationName(item.id) + '”已被占用', routes.length ? routes.length + ' 条线路' : '',
+          trips.length ? trips.length + ' 个班次' : '', editingIds.includes(item.id) ? '当前编排画布' : ''].filter(Boolean).join(' · '));
+        setDialog('站点正在使用');
+      } else setDeleting(item.id);
+    } else if (selected) setDeleting(selected.id);
+  }
+  function writeRoute(publish: boolean) {
+    if (!form) return;
+    const payload = catalogPayload('routes', { ...form, enabled: publish, salesPaused: !publish,
+      hiddenFromPublic: !publish, publicBookingEnabled: publish }, catalog);
+    return save(form.id, { ...payload, draftOnly: !publish }, publish ? '发布上架' : '保存线路草稿',
+      publish ? '线路已上架，可以排班。' : '草稿已保存。');
+  }
+  function validateRoute(publish: boolean) {
+    if (!form) return;
+    const issues = [];
+    if (!form.name.trim()) issues.push('请填写线路名称');
+    if (form.stationIds.length < (publish ? 2 : 1)) issues.push(publish ? '至少选择两个站点' : '先选择一个站点');
+    if (publish && form.stationIds.some((id, i, ids) => i > 0 && (!Number.isInteger(form.travelMinutes[id]) ||
+      form.travelMinutes[id] <= (form.travelMinutes[ids[i - 1]] ?? 0) || form.travelMinutes[id] > 1440))) issues.push('后续站点的累计分钟须逐站递增');
+    if (publish && form.fares.some(f => !/^\d{1,6}(\.\d{1,2})?$/.test(f.yuan) || Number(f.yuan) <= 0)) issues.push('请为每个可售区间填写有效票价');
+    if (issues.length) { setHint(issues.join('。')); setDialog('请完善线路'); return; }
+    if (publish) setDialog('发布线路并上架');
+    else void run(async () => { await writeRoute(false); });
+  }
   const lookupButton = <button type="button" className={secondaryButton} disabled={busy}
     onClick={() => void run(lookupSave)}>查询原保存结果</button>;
   const unlockButton = <button type="button" className={secondaryButton} disabled={busy} onClick={() => {
     if (pending && clearPending(pending.key)) void run(load);
   }}>放弃并解锁</button>;
-  return <>
-    <BusinessHeading title={title} description={kind === 'trips' ? '维护发车时刻、座位容量与司机核销安排，时间均为北京时间。' : kind === 'routes' ? '设置沿途站点、区间票价和小程序售票状态。' : '维护乘客上下车站点与乘车指引。'}>
-      {kind === 'trips' && <Link className={secondaryButton} to={'/admin/batch-schedules' + queryFor(routeFilter)}>去批量排班</Link>}
-      <button className={primaryButton} disabled={busy || !!pending} onClick={() => edit()}><span aria-hidden="true">＋ </span>新增{names[kind]}</button>
-    </BusinessHeading>
-    <div className={`${panel} mb-6 flex flex-wrap gap-3`}><input aria-label="搜索目录" className={field + ' flex-1'} value={filter} onChange={event => setFilter(event.target.value)} placeholder="搜索线路或站点名称" /><button className={secondaryButton} disabled={busy} onClick={() => void run(load)}>刷新目录</button></div>
-    {kind === 'trips' && <div className={panel + ' mb-4 flex flex-wrap items-center gap-3'}>
-      <select aria-label="筛选线路" className={field} value={routeFilter} onChange={e => setRouteFilter(e.target.value)}>
-        <option value="">全部线路</option>{[...new Set([...catalog.routes.map(r => r.id), ...catalog.trips.map(t => t.routeId)])].map(id => <option key={id} value={id}>{routeName(id)}</option>)}
-      </select>
-      <select aria-label="筛选状态" className={field} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-        <option value="">全部状态</option><option value="enabled">启用</option><option value="paused">暂停新售</option><option value="disabled">停用</option>
-      </select>
-      <label><input type="checkbox" checked={futureOnly} onChange={e => setFutureOnly(e.target.checked)} /> 仅看未来班次</label>
-    </div>}
-    {message && <StatusBanner tone={message.tone} className="mb-4">{message.text}</StatusBanner>}
+  const actionDialogs = <>
+    {stationView && <ShuttleDialog title="站点库" close={closeLibrary} footer={<button onClick={closeLibrary}><Check />完成</button>}>
+      <LongaoCatalog kind="stations" editingIds={form?.stationIds} /></ShuttleDialog>}
+    {['线路已关联班次','站点正在使用','请完善线路'].includes(dialog) &&
+      <ShuttleDialog title={dialog} close={() => setDialog('')} footer={<button className="primary" onClick={() => setDialog('')}>知道了</button>}>
+        <p className="note warn">{hint}</p>
+        {dialog === '线路已关联班次' && <div className="catalog-list">{[...linked]
+          .sort((a, b) => Date.parse(a.departureAt) - Date.parse(b.departureAt))
+          .map(trip => <Link key={trip.id} className="catalog-row" to={'/admin/schedules?' + new URLSearchParams({
+            routeId: trip.routeId, date: localTime(trip.departureAt).slice(0, 10),
+          })}><span>{localTime(trip.departureAt).replace('T', ' ')}</span><span>查看班次 →</span></Link>)}</div>}
+      </ShuttleDialog>}
+    {kind === 'routes' && form && <LeaveEditorDialog dirty={dirty} leaving={dialog === '离开线路编排？'}
+      keep={() => setDialog('')} leave={() => { setDialog(''); setDirty(false); setForm(undefined); }} />}
+    {dialog === '发布线路并上架' && <ShuttleDialog title={dialog} close={() => setDialog('')} footer={<><button onClick={() => setDialog('')}>返回</button>
+      <button className="primary" disabled={unavailable} onClick={() => { setDialog(''); void run(async () => { await writeRoute(true); }); }}>确认上架</button></>}>
+      <p className="note">{linked.length && form?.id ? '已有 ' + linked.length + ' 个班次保留建班时的站序与票价，本次发布用于后续新排班。' : '发布后可为这条线路排班。'}</p></ShuttleDialog>}
+    {dialog === '上下架' && selected && <ShuttleDialog title={routeState(selected) === '已上架' ? '下架线路' : '重新上架线路'} close={() => setDialog('')}
+      footer={<><button onClick={() => setDialog('')}>返回</button><button className="primary" disabled={unavailable} onClick={() => {
+        setDialog(''); void run(() => toggleBooking(selected));
+      }}>{routeState(selected) === '已上架' ? '确认下架' : '确认上架'}</button></>}>
+      <p className="note">{'涉及 ' + linked.filter(t => t.enabled && !t.suspension && !t.salesPaused &&
+        Date.parse(t.stopTimes.at(-2)?.departureAt || t.departureAt) - (catalog.saleSettings?.cutoffMinutes ?? 0) * 60000 > Date.now()).length
+        + ' 个已开放班次。' + (routeState(selected) === '已上架' ? '下架后停止新售，已有订单保留。' : '上架后仍在售的班次可重新查票。')}</p></ShuttleDialog>}
+  </>;
+  function closeLibrary() {
+    setDialog('');
+    if (params.get('view') === 'stations') {
+      const next = new URLSearchParams(params); next.delete('view'); setParams(next, { replace: true });
+    }
+    void run(load);
+  }
+  const banner = message && <p role={message.tone === 'error' ? 'alert' : 'status'} className={'sh-alert note ' + (message.tone === 'error' ? 'err' : '')}>{message.text}</p>;
+  if (form && kind === 'routes') return <div className="shuttle-view"><header className="titlebar"><div><h1>{form.id ? '编辑线路' : '新增线路'}</h1>
+    <p>依次点选站点组成线路，再点区间填入票价。</p></div><div className="group">
+    <button disabled={unavailable} onClick={() => dirty ? setDialog('离开线路编排？') : setForm(undefined)}><ArrowLeft />返回目录</button>
+    {pending ? <>{lookupButton}{unlockButton}</> : <><button disabled={busy} onClick={() => validateRoute(false)}><Save />保存草稿</button>
+      <button className="primary" disabled={busy} onClick={() => validateRoute(true)}><Check />发布上架</button></>}</div></header>
+    {banner}{message?.tone === 'error' && form.id && /已被更新|版本已变化/.test(message.text) && <div className="group space-bottom">
+      <button onClick={() => void run(async () => {
+        const latest = await api.request<typeof catalog>('/admin/catalog'); applyCatalog(latest);
+        const route = latest.routes.find(r => r.id === form.id);
+        if (!route) throw Error('线路已删除，可另存新线路');
+        edit(route);
+      })}>载入最新线路</button>
+      <button onClick={() => { change({ id: '', version: 0 }); setMessage(undefined); }}>另存新线路</button></div>}
+    <RouteCanvas catalog={catalog} form={form} change={change} reorder={updateStations} manage={() => setDialog('stations')} />
+    {actionDialogs}</div>;
+  if (kind !== 'stations' && params.get('view') === 'import') return <div className="shuttle-view"><CatalogImport kind={kind}
+    catalog={catalog} ready={ready} loadError={message?.tone === 'error' ? message.text : undefined} reload={load} back={() => { const next = new URLSearchParams(params); next.delete('view'); setParams(next); }} /></div>;
+  return <div className="shuttle-view">
+    {kind !== 'stations' && <header className="titlebar"><div><h1>{title}</h1>
+      <p>{kind === 'routes' ? '维护直通车的站序、区间票价和小程序上架状态。' : '按发车日查看库存、调整座位和车务安排。'}</p></div><div className="group">
+      {kind === 'routes' && <button onClick={() => setDialog('stations')}><MapPin />站点库</button>}
+      <button onClick={() => { const next = new URLSearchParams(params); next.set('view','import'); setParams(next); }}><Upload />导入{names[kind]}</button>
+      {kind === 'trips' ? <><button onClick={() => navigate(batchPath + '&single=1')}><Plus />新增班次</button>
+        <Link className="link-button primary" to={batchPath}><CalendarPlus />批量排班</Link></> :
+        <button className="primary" disabled={unavailable} onClick={() => edit()}><Plus />新增线路</button>}
+    </div></header>}
+    {kind === 'trips' && <section className="panel"><header className="panelhead"><h2>发车日历</h2></header><div className="section"><ServiceCalendar
+      initialMonth={selectedMonth} dates={selectedDay ? [selectedDay] : []} counts={calendarCounts} onMonth={month => { setSelectedMonth(month);
+        setSelectedDay(current => {
+          if (!current) return '';
+          const [year, number] = month.split('-').map(Number);
+          const last = new Date(Date.UTC(year, number, 0)).getUTCDate();
+          return month + '-' + String(Math.min(Number(current.slice(-2)), last)).padStart(2, '0');
+        }); }}
+      onChange={days => { setSelectedDay(days[0] || ''); if (days[0]) setSelectedMonth(days[0].slice(0,7)); }} /></div></section>}
+    {banner}
     {pending && <div className={panel + ' mb-5 space-y-3'}>
       <p>{deleteEntry ? '上一笔' + names[deleteKind] + '删除结果尚未核对。' : '原保存结果尚未核对。'}
         放弃核对将解锁操作并刷新目录。</p>
@@ -177,44 +307,49 @@ function LongaoCatalog({ kind }: { kind: Kind }) {
         {unlockButton}
       </div>
     </div>}
-    <BusinessTable headings={[names[kind] + '名称', kind === 'trips' ? '发车 / 容量' : kind === 'routes' ? '沿途站点' : '地址', '状态', '版本', '操作']} empty={!rows.length ? '暂无匹配记录' : undefined}>
-      {rows.map(item => {
-        const closed = 'stationIds' in item && !item.publicBookingEnabled;
-        const state = !item.enabled ? '停用' : item.salesPaused ? '暂停新售' : closed ? '已启用·未开售' : '启用';
-        return <tr key={item.id}>
-          <td className="font-semibold">{label(item)}</td>
-          <td>{'routeId' in item ? <span className="whitespace-nowrap tabular-nums">
-            {chinaTime(item.departureAt)}<small className="mt-1 block text-on-surface-variant">{item.capacity} 座{item.vehiclePlate && ' · ' + item.vehiclePlate}</small>
-          </span> : 'stationIds' in item ? item.stationIds.map(stationName).join(' → ') : item.address || '—'}</td>
-          <td><StatusBadge dot tone={!item.enabled ? 'neutral' : item.salesPaused || closed ? 'warn' : 'ok'}>{state}</StatusBadge></td>
-          <td className="whitespace-nowrap tabular-nums">{item.version}</td>
-          <td className="whitespace-nowrap"><div className="flex flex-wrap gap-1">
-            <button className={actionLinkButton} disabled={busy || !!pending} onClick={() => edit(item)}>维护</button>
-            {!('suspension' in item && item.suspension) &&
-              <button className={actionLinkButton} disabled={busy || !!pending}
-                onClick={() => void run(() => toggleEnabled(item))}>{item.enabled ? '停用' : '启用'}</button>}
-            {'stationIds' in item && <>
-              <button className={actionLinkButton} disabled={busy || !!pending} onClick={() => void run(() => toggleBooking(item))}>{item.publicBookingEnabled ? '关闭售票' : '开放售票'}</button>
-              <Link className={actionLinkButton} to={'/admin/batch-schedules' + queryFor(item.id)}>去排班</Link>
-              <Link className={actionLinkButton} to={'/admin/schedules' + queryFor(item.id)}>看班次</Link>
-            </>}
-            {(kind === 'stations' || kind === 'routes') && <button className={actionLinkButton + ' !text-error hover:!bg-error/10'}
-              disabled={busy || !!pending} onClick={() => setDeleting(item.id)}>删除</button>}
-            {kind === 'trips' && <>
-              <button className={actionLinkButton} onClick={() => setDriverTrip(item.id)}>指定司机</button>
-              <button className={actionLinkButton} onClick={() => setImpactTrip(item as Trip)}>影响与停运</button>
-            </>}
-          </div></td>
-        </tr>;
-      })}
-    </BusinessTable>
-    {form && <BusinessModal title={(form.id ? '维护' : '新增') + names[kind]} close={() => { if (!busy && !pending) setForm(undefined); }}>
+    {kind === 'routes' && <div className="split"><section className="panel"><header className="panelhead"><h2>线路目录</h2>
+      <span className="daycount">{catalog.routes.length} 条线路</span></header><div className="filters">
+      <label className="search"><Search className="ico" /><input aria-label="搜索线路、站点" placeholder="搜索线路、站点" value={filter} onChange={e => setFilter(e.target.value)} /></label>
+      <div className="seg">{['','已上架','草稿','已下架'].map(key => <button className={key === routeStatus ? 'on' : ''} key={key}
+        aria-pressed={routeStatus === key} onClick={() => setRouteStatus(key)}>{key || '全部'} {catalog.routes.filter(r => !key || routeState(r) === key).length}</button>)}</div></div>
+      <div className="list">{visibleRoutes.map(r => { const index = catalog.routes.indexOf(r) % 6;
+        return <button key={r.id} className={'routeitem route-card ' + (selected?.id === r.id ? 'active' : '')} aria-pressed={selected?.id === r.id} onClick={() => setSelectedRoute(r.id)}>
+          <span className={'square c' + index}>{index % 2 ? <BusFront /> : <RouteIcon />}</span><span><b>{r.name}</b>
+          <small>{catalog.routes.filter(x => x.name === r.name).length > 1 ? routeLabel(r,catalog).slice(r.name.length + 3)
+            : [r.stationIds[0], r.stationIds.at(-1)].filter(Boolean).map(stationName).join(' → ')}</small></span>
+          <span className="right"><span className={'pill ' + (routeState(r) === '已上架' ? 'live' : routeState(r) === '草稿' ? 'draft' : '')}>{routeState(r)}</span></span></button>; })}
+      {!visibleRoutes.length && <p className="empty">没有匹配线路</p>}</div></section>
+      {selected ? <RouteInspector key={selected.id} route={selected} trips={catalog.trips} stationName={stationName} city={id => catalog.stations.find(s => s.id === id)?.city || ''}>
+        <button disabled={unavailable} onClick={() => edit(selected)}><Pencil />{!selected.enabled ? '编排并上架' : selected.draft ? '继续编排' : '编辑线路'}</button>
+        {selected.enabled && <button className="small" disabled={unavailable} onClick={() => setDialog('上下架')}>{routeState(selected) === '已上架' ? '下架' : '重新上架'}</button>}
+        <button className="small ghost" disabled={unavailable} onClick={() => checkDelete(selected)}>删除</button>
+        {selected.enabled && <Link className="link-button end" to={'/admin/schedules?routeId=' + encodeURIComponent(selected.id)}>查看班次<ArrowUpRight /></Link>}
+      </RouteInspector> : <section className="panel empty">请先选择或新增一条线路。</section>}</div>}
+    {kind === 'stations' && <StationLibrary stations={catalog.stations} busy={unavailable} edit={edit} remove={checkDelete} add={async (name, city) => {
+      if (unavailable) return false;
+      let done = false;
+      await run(async () => {
+        await save('', catalogPayload('stations', { ...editCatalog(), name, city }, catalog), '新增站点', '已新增站点。');
+        done = true;
+      });
+      return done;
+    }} />}
+    {kind === 'trips' && <TripList catalog={catalog} wholeMonth={!selectedDay} trips={catalog.trips.filter(t => localTime(t.departureAt).startsWith(selectedDay || selectedMonth))}
+      routeFilter={routeFilter} setRoute={setRouteFilter} stationName={stationName} manage={t => { setTripEdit(t); setMessage(undefined); }} />}
+    {tripEdit && <TripManager key={tripEdit.id} trip={tripEdit} catalog={catalog} busy={busy}
+      pendingControls={pending ? <>{lookupButton}{unlockButton}</> : undefined} message={message?.tone === 'error' ? message.text : ''}
+      submit={(item, why, dispatch) => run(() => save(tripEdit.id, item, why, '班次已更新。', dispatch))}
+      remove={() => { setDeleting(tripEdit.id); setTripEdit(undefined); }}
+      close={() => { if (!busy) setTripEdit(undefined); }} impact={() => setImpactTrip(tripEdit)} grant={() => setDriverTrip(tripEdit.id)} />}
+    {actionDialogs}
+    {form && <BusinessModal title="编辑站点" close={() => { if (!busy && !pending) setForm(undefined); }}>
       <form className="space-y-5" onSubmit={event => {
         event.preventDefault();
-        void run(() => save(form.id, catalogPayload(kind, form, catalog), reason));
-       }}>
-        {kind !== 'trips' && <label className="block space-y-2 text-sm">{names[kind]}名称<input required className={field} value={form.name} onChange={event => change({ name: event.target.value })} /></label>}
+        void run(() => save(form.id, catalogPayload('stations', form, catalog), reason));
+      }}>
         {kind === 'stations' && <>
+          <label>站点名称<input required className={field} value={form.name} onChange={e => change({ name: e.target.value })} /></label>
+          <label>所在城市<input className={field} value={form.city} onChange={e => change({ city: e.target.value })} /></label>
           <label className="block space-y-2 text-sm">详细地址
             <input className={field} value={form.address} onChange={event => change({ address: event.target.value })} />
           </label>
@@ -233,47 +368,27 @@ function LongaoCatalog({ kind }: { kind: Kind }) {
           </div>
           <p className="text-sm text-on-surface-variant">经纬度同时填写或同时留空，最多6位小数，用于乘车站点地图导航。</p>
         </>}
-        {kind === 'routes' && <>
-          <fieldset className="space-y-3"><legend className="mb-2 text-sm font-semibold">沿途站点（按勾选顺序排列）</legend><div className="flex flex-wrap gap-3">{choices.map(id => <label key={id} className="flex items-center gap-2 rounded-lg border border-outline-variant px-3 py-2 text-sm"><input type="checkbox" checked={form.stationIds.includes(id)} onChange={event => chooseStation(id, event.target.checked)} />{stationName(id)}</label>)}</div><ol>{form.stationIds.map((id, index) => <li key={id} className="flex items-center gap-2">
-            <span>{index + 1}. {stationName(id)}</span>
-            <button type="button" className={actionLinkButton} disabled={!index} onClick={() => moveStation(index, -1)}>上移</button>
-            <button type="button" className={actionLinkButton} disabled={index === form.stationIds.length - 1} onClick={() => moveStation(index, 1)}>下移</button>
-            <button type="button" className={actionLinkButton} onClick={() => chooseStation(id, false)}>移除</button>
-          </li>)}</ol></fieldset>
-          <div className="space-y-3">{form.fares.map((fare, index) => <label key={fare.fromId + fare.toId} className="flex items-center justify-between gap-4 text-sm"><span>{stationName(fare.fromId)} → {stationName(fare.toId)}</span><input aria-label="区间票价（元）" className={field + ' max-w-40'} inputMode="decimal" placeholder="留空表示不售" value={fare.yuan} onChange={event => change({ fares: form.fares.map((value, n) => n === index ? { ...value, yuan: event.target.value } : value) })} /></label>)}</div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.publicBookingEnabled} onChange={event => change({ publicBookingEnabled: event.target.checked })} /><span>在小程序开放售票<small className="block text-on-surface-variant">勾选后，乘客才能在小程序购票。</small></span></label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.hiddenFromPublic} onChange={event => change({ hiddenFromPublic: event.target.checked })} /><span>从公开线路中下架（保留历史订单）<small className="block text-on-surface-variant">在小程序公开列表隐藏，历史订单仍可查看。</small></span></label>
-        </>}
-        {kind === 'trips' && <>
-          <label className="block space-y-2 text-sm">所属线路<select required className={field} value={form.routeId} disabled={!!form.id} onChange={event => change({ routeId: event.target.value, times: (catalog.routes.find(route => route.id === event.target.value)?.stationIds || []).map(stationId => ({ stationId, arrivalAt: '', departureAt: '' })) })}><option value="">选择线路</option>{form.routeId && catalog.archivedRouteNames?.[form.routeId] && <option disabled value={form.routeId}>{routeName(form.routeId)}</option>}{catalog.routes.map(route => <option key={route.id} value={route.id}>{route.name}</option>)}</select></label>
-          <label className="block space-y-2 text-sm">在用车辆<select className={field} value={vehicles.find(v => v.plate === form.vehiclePlate)?.id || ''} onChange={e => {
-            const vehicle = vehicles.find(v => v.id === e.target.value);
-            change(vehicle ? { vehiclePlate: vehicle.plate, capacity: vehicle.seats } : { vehiclePlate: '' });
-          }}><option value="">手动填写或暂不指定</option>{vehicles.map(v => <option key={v.id} value={v.id}>{v.plate} · {v.seats} 座</option>)}</select></label>
-          <div className="grid gap-4 sm:grid-cols-2"><label className="block space-y-2 text-sm">座位容量<input required type="number" min="1" className={field} value={form.capacity} onChange={event => change({ capacity: Number(event.target.value) })} /></label><label className="block space-y-2 text-sm">车牌号<input className={field} value={form.vehiclePlate} onChange={event => change({ vehiclePlate: event.target.value })} /></label></div>
-          {form.times.map((stop, index) => <fieldset key={stop.stationId} className="grid gap-3 sm:grid-cols-2"><legend className="mb-2 text-sm">{stationName(stop.stationId)}（北京时间）</legend>{(['arrivalAt', 'departureAt'] as const).filter(key => key === 'arrivalAt' ? index > 0 : index < form.times.length - 1).map(key => <label key={key} className="block space-y-2 text-sm">{key === 'arrivalAt' ? '到站' : '发车'}<input required type="datetime-local" className={field} value={stop[key]} onChange={event => change({ times: form.times.map((value, n) => n === index ? {
-              ...value, [key]: event.target.value,
-              ...(index === 0 ? { arrivalAt: event.target.value } : {}),
-              ...(index === form.times.length - 1 || (key === 'arrivalAt' && (!value.departureAt || value.departureAt < event.target.value)) ? { departureAt: event.target.value } : {}),
-            } : value) })} /></label>)}</fieldset>)}
-        </>}
-        <div className="flex flex-wrap gap-5">
+        {<div className="flex flex-wrap gap-5">
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.enabled} onChange={event => change({ enabled: event.target.checked })} />
-            <span>启用{kind === 'routes' && <small className="block text-on-surface-variant">关闭后停止新排班，线路停用后才能删除。</small>}</span>
+            <span>启用</span>
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.salesPaused} onChange={event => change({ salesPaused: event.target.checked })} />
-            <span>暂停新售{kind === 'routes' && <small className="block text-on-surface-variant">保留线路展示，暂时停止新下单。</small>}</span>
+            <span>暂停新售</span>
           </label>
-        </div>
+        </div>}
         <label className="block space-y-2 text-sm">变更原因<input required className={field} value={reason} onChange={event => setReason(event.target.value)} /></label>
         {message && <StatusBanner tone={message.tone}>{message.text}</StatusBanner>}
         {pending ? <div className="flex flex-wrap gap-2">{lookupButton}{unlockButton}</div> :
           <button type="submit" className={primaryButton} disabled={busy}>保存</button>}
       </form>
     </BusinessModal>}
-    {deleting && <StationDeleteModal key={deleting} kind={deleteKind} item={catalog[deleteKind].find(item => item.id === deleting)}
+    {deleting && <StationDeleteModal key={deleting} kind={deleteKind} item={deleteTarget}
+      label={deleteTarget && 'routeId' in deleteTarget
+        ? (deleteTarget.routePlan?.name || catalog.routes.find(r => r.id === deleteTarget.routeId)?.name || '直通车')
+          + ' · ' + localTime(deleteTarget.departureAt).replace('T', ' ')
+        : undefined}
       api={api} storageKey={storageKey} pending={deleteEntry} close={() => setDeleting('')}
       clearPending={clearPending} persist={persist} finish={(notice, latest) => {
         applyCatalog(latest);
@@ -282,5 +397,5 @@ function LongaoCatalog({ kind }: { kind: Kind }) {
       }} />}
     {driverTrip && <BusinessModal title="指定核销司机与站点" close={() => setDriverTrip('')}><LongaoTripDriver tripId={driverTrip} csrf={me.csrfToken} /></BusinessModal>}
     {impactTrip && <BusinessModal title="班次影响与停运" close={() => setImpactTrip(undefined)}><TripImpact trip={impactTrip} updated={load} /></BusinessModal>}
-  </>;
+  </div>;
 }

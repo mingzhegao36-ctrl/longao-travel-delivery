@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BusOrdersService } from '../apps/api/dist/bus-orders.service.js';
+import { CatalogService } from '../apps/api/dist/catalog.service.js';
+
+test('SQLite route archive only checks catalog data and preserves historical orders', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'longao-route-delete-'));
+  const old = { ...process.env };
+  Object.assign(process.env, { NODE_ENV: 'development', HOST: '127.0.0.1', DEMO_AUTH_ENABLED: 'true',
+    CATALOG_SEED: 'false', CATALOG_DB_PATH: join(directory, 'test.sqlite') });
+  const catalog = new CatalogService();
+  try {
+    const station = catalog.save('stations', undefined, { name: '测试始发站', enabled: true }, 'actor');
+    const terminal = catalog.save('stations', undefined, { name: '测试终点', enabled: true }, 'actor');
+    const item = { name: '归档线路', enabled: true, stationIds: [station.id, terminal.id], intervalFares: [] };
+    let { id } = catalog.save('routes', undefined, item, 'actor');
+    const command = { version: 2, reason: '清理旧线路' };
+    const key = 'route-delete-local-key';
+    const del = (input = command) => catalog.deleteRoute(id, input, 'actor', key);
+    const conflict = (fn, pattern) => assert.throws(fn, e => e.getStatus() === 409 && pattern.test(e.message));
+    conflict(() => del({ ...command, version: 1 }), /先停用/);
+    catalog.save('routes', id, { ...item, enabled: false, version: 1 }, 'actor');
+    conflict(() => del({ ...command, version: 1 }), /版本/);
+    const sql = (q, ...args) => catalog.transaction(db => db.prepare(q).run(...args));
+    const trip = { id: 't', routeId: id, enabled: true, stopTimes: [{ stationId: station.id, arrivalAt: 'invalid' }] };
+    sql("INSERT INTO catalog_items(kind,id,body) VALUES('trips','t',?)", JSON.stringify(trip));
+    conflict(del, /关联班次/);
+    trip.stopTimes[0].arrivalAt = '2099-01-01T10:00:00Z';
+    sql("UPDATE catalog_items SET body=? WHERE id='t'", JSON.stringify(trip));
+    conflict(del, /关联班次/);
+    trip.suspension = { reason: '已停运' };
+    sql("UPDATE catalog_items SET body=? WHERE id='t'", JSON.stringify(trip));
+    const expired = { ...trip, id: 'past', suspension: undefined, stopTimes: [{ arrivalAt: '2020-01-01T10:00:00Z' }] };
+    sql("INSERT INTO catalog_items(kind,id,body) VALUES('trips','past',?)", JSON.stringify(expired));
+    sql("INSERT INTO dispatch_plans VALUES('t','m','v','d','2020-01-01','2099-01-01','{}')");
+    const order = { passengers: [], status: 'PAID', selection: { tripId: 't', routeId: id, routeName: item.name } };
+    sql("INSERT INTO bus_orders VALUES('o','u','k','h',?,'2020')", JSON.stringify(order));
+    sql("INSERT INTO bus_reservations VALUES('o','t','a','b',1,'HELD','2020','2020')");
+    sql("INSERT INTO bus_tickets VALUES('ticket','o','p','token','{}')");
+    sql("INSERT INTO bus_refunds VALUES('f','o','u','k','h',?)", JSON.stringify({ state: 'PROCESSING' }));
+    conflict(del, /关联班次/);
+    const spare = catalog.save('routes', undefined, { ...item, name: '无班次线路' }, 'actor');
+    id = catalog.save('routes', spare.id, { ...spare, enabled: false }, 'actor').id;
+    const db = catalog.transaction(connection => connection);
+    const queries = t.mock.method(db, 'prepare');
+    const deleted = del();
+    const statements = queries.mock.calls.map(call => call.arguments[0]).join('\n');
+    queries.mock.restore();
+    assert.match(statements, /INSERT INTO catalog_audit/);
+    assert.doesNotMatch(statements, /mini_home_settings|bus_orders|bus_reservations|bus_tickets|bus_refunds|bus_care|dispatch_plans/i);
+    assert.equal(deleted.version, 3);
+    assert.equal(deleted.deleted, true);
+    assert.equal(deleted.enabled, false);
+    const overview = catalog.overview();
+    assert.equal(overview.archivedRouteNames[id], spare.name);
+    assert.ok(!overview.routes.some(r => r.id === id));
+    assert.ok(!catalog.publicRoutes().routes.some(r => r.id === id));
+    assert.throws(() => catalog.query(id, '', station.id, terminal.id), e => e.getStatus() === 404);
+    assert.deepEqual(del(), deleted);
+    conflict(() => del({ ...command, reason: '不同请求' }), /其他删除请求/);
+    conflict(() => catalog.save('routes', id, { ...item, version: 3 }, 'actor'), /已删除/);
+    assert.throws(() => catalog.save('routes', undefined, { ...item, deleted: false }, 'actor'), e => e.getStatus() === 400);
+    conflict(() => catalog.save('trips', undefined, { routeId: id, enabled: false }, 'actor'), /已删除/);
+    const date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const schedule = { routeId: id, startDate: date, endDate: date, departures: ['12:00'], capacity: 10,
+      stopOffsets: item.stationIds.map((stationId, i) => ({ stationId, arrivalMinutes: i * 30, departureMinutes: i * 30 })) };
+    conflict(() => catalog.schedulePreview(schedule), /启用/);
+    conflict(() => catalog.schedulePublish({ ...schedule, requestKey: key, reason: '测试', previewToken: '0'.repeat(64) }, 'actor'), /启用/);
+    conflict(() => catalog.deleteStation(terminal.id, { version: 1, reason: '清理旧站' }, 'actor', key), /线路或草稿/);
+    const history = new BusOrdersService(catalog).detail('u', 'o');
+    assert.equal(history.selection.routeName, item.name);
+    assert.equal(history.status, 'PAID');
+    assert.deepEqual(catalog.transaction(db => JSON.parse(db.prepare("SELECT body FROM bus_orders WHERE id='o'").get().body)), order);
+  } finally {
+    catalog.onModuleDestroy();
+    for (const key of Object.keys(process.env)) if (!(key in old)) delete process.env[key];
+    Object.assign(process.env, old);
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -94,15 +94,16 @@ export class MiniManagementController {
   async home() {
     const result = await this.db.query<Row>('SELECT version, body FROM mini_home_settings WHERE appid=$1', [process.env.WECHAT_APP_ID]);
     const settings = decode(result.rows[0]);
-    if (!this.catalog.enabled()) {
-      return { ...settings, featuredRouteIds: [], ...(settings.featuredRouteIds.length ? { recommendedRouteIds: [] } : {}) };
-    }
-    const routes = await homeRouteSummaries(this.catalog);
-    const available = new Set(routes.filter(route => route.bookingAccess === 'PUBLIC' && route.tripCount > 0)
-      .map(route => route.id));
-    const featuredRouteIds = settings.featuredRouteIds.filter(id => available.has(id));
-    const recommendedRouteIds = settings.featuredRouteIds.length ? featuredRouteIds : [...available].slice(0, 5);
-    return { ...settings, featuredRouteIds, recommendedRouteIds };
+    const summaries = settings.featuredRouteIds.length && this.catalog.enabled()
+      ? await homeRouteSummaries(this.catalog) : [];
+    const available = new Map(summaries.filter(route => route.bookingAccess === 'PUBLIC' && route.tripCount > 0)
+      .map(route => [route.id, route]));
+    const recommendedRoutes = settings.featuredRouteIds.flatMap(id => {
+      const route = available.get(id);
+      return route ? [{ id, name: route.name, nextDate: route.nextDate }] : [];
+    });
+    const ids = recommendedRoutes.map(route => route.id);
+    return { ...settings, featuredRouteIds: ids, recommendedRouteIds: ids, recommendedRoutes };
   }
 
   @Get('admin/mini-home')

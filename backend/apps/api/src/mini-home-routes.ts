@@ -1,7 +1,8 @@
+import { tripRoute } from './trip-route-plan.js';
 import { BadRequestException } from '@nestjs/common';
 import type { CloudCatalogService } from './cloud-catalog.service.js';
 import type { SqlExecutor } from './database.service.js';
-import { cloudRouteBookingAccess, readTripLegOccupancy } from './cloud-bus-storage.js';
+import { cloudRouteBookingAccess, readTripOccupancy } from './cloud-bus-storage.js';
 import { scheduleData } from './catalog-schedule-store.js';
 import { sale } from './sale-policy.js';
 
@@ -18,27 +19,28 @@ export function homeRouteDirectory(catalog: CloudCatalogService) {
     const summaryById = new Map(summaries.map(summary => [summary.id, summary]));
     const now = Date.now();
     const candidates = trips.flatMap(trip => {
-      const route = routeById.get(trip.routeId);
+      const current = routeById.get(trip.routeId);
+      const route = current && tripRoute(current, trip);
       const summary = summaryById.get(trip.routeId);
-      if (!route || !summary || summary.bookingAccess === 'CLOSED' || !trip.enabled || trip.salesPaused) return [];
-      const offers = (route.intervalFares || []).flatMap(fare => {
+      if (!route || !summary || summary.bookingAccess === 'CLOSED' || !trip.enabled || trip.salesPaused
+        || trip.cancelledAt || trip.suspension || trip.archivedAt) return [];
+      const access = cloudRouteBookingAccess(route, activeStops);
+      if (access === 'CLOSED' || (summary.bookingAccess === 'PUBLIC' && access !== 'PUBLIC')) return [];
+      let nextDate = '';
+      for (const fare of route.intervalFares ?? []) {
         const offer = sale(route.stationIds, trip.stopTimes, route.intervalFares, fare.fromId, fare.toId, now);
-        if (!offer) return [];
-        const legs = route.stationIds.slice(route.stationIds.indexOf(fare.fromId), route.stationIds.indexOf(fare.toId));
-        return [{ date: offer.departureAt.slice(0, 10), legs }];
-      });
-      return offers.length ? [{ trip, summary, offers }] : [];
+        if (offer && (!nextDate || offer.boardingDate < nextDate)) nextDate = offer.boardingDate;
+      }
+      return nextDate ? [{ trip, summary, nextDate }] : [];
     });
     // Read occupancy in bounded batches and only for trips inside the current sale window.
     for (let offset = 0; offset < candidates.length; offset += 200) {
       const batch = candidates.slice(offset, offset + 200);
-      const used = await readTripLegOccupancy(tx, appid, batch.map(item => item.trip.id));
-      for (const { trip, summary, offers } of batch) {
-        const dates = offers.filter(offer => offer.legs.every(id => (used.get(trip.id + '/' + id) ?? 0) < trip.capacity))
-          .map(offer => offer.date).sort();
-        if (!dates.length) continue;
+      const used = await readTripOccupancy(tx, appid, batch.map(item => item.trip.id));
+      for (const { trip, summary, nextDate } of batch) {
+        if ((used.get(trip.id) ?? 0) >= trip.capacity) continue;
         summary.tripCount++;
-        if (!summary.nextDate || dates[0] < summary.nextDate) summary.nextDate = dates[0];
+        if (!summary.nextDate || nextDate < summary.nextDate) summary.nextDate = nextDate;
       }
     }
     return { summaries, archived: new Set(routes.filter(route => route.deleted).map(route => route.id)) };

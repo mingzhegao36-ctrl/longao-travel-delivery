@@ -1,4 +1,5 @@
 export interface Station {
+  city?: string;
   deleted?: boolean;
   latitude?: number; longitude?: number;
   salesPaused?: boolean;
@@ -11,6 +12,8 @@ export interface Station {
 }
 export interface Fare { fromId: string; toId: string; fareFen: number }
 export interface Route {
+  draft?: Pick<Route, 'name' | 'stationIds' | 'intervalFares' | 'travelMinutes'>;
+  travelMinutes?: number[];
   available?: boolean;
   deleted?: boolean;
   publicBookingEnabled?: boolean;
@@ -25,6 +28,11 @@ export interface Route {
 }
 export interface StopTime { stationId: string; arrivalAt: string; departureAt: string }
 export interface Trip {
+  cancelledAt?: string;
+  hasOrders?: boolean;
+  driverLabel?: string;
+  routePlan?: { name: string };
+
   suspension?: { confirmedAt: string; reason: string };
   salesPaused?: boolean;
   vehiclePlate?: string;

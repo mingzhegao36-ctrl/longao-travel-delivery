@@ -37,10 +37,10 @@ function collectOpenPairs(routes: PublicRoute[]): OpenPair[] {
     if (!route.intervalFares?.length || route.stations.length < 2) continue;
     for (let i = 0; i < route.stations.length; i++) {
       const from = route.stations[i];
-      for (let j = i + 1; j < route.stations.length; j++) {
+      for (let j = 0; j < route.stations.length; j++) {
         const to = route.stations[j];
         const open = route.intervalFares.some(fare => fare.fromId === from.id && fare.toId === to.id);
-        if (!open) continue;
+        if (!open || (j <= i && !route.historicalDirections?.some(([a,b]) => a === from.id && b === to.id))) continue;
         pairs.push({
           id: route.id,
           fromId: from.id,

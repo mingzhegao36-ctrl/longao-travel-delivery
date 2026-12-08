@@ -96,6 +96,7 @@ async function setup(selected = [], old = {}, metadata = {}) {
 test('homepage editor enforces five choices, allows deselection and saves ordered IDs with CAS version', async () => {
   const ui = await setup();
   assert.match(ui.text(ui.all()), /首页热门直通车（最多选 5 条）/);
+  assert.match(ui.text(ui.all()), /未勾选时隐藏「热门直通车」/);
   assert.match(ui.text(ui.all()), /暂无可售班次，首页暂不展示/);
   assert.equal(ui.button('保存首页设置').props.disabled, true);
   for (let i = 0; i < 5; i++) ui.toggle(i, true);
