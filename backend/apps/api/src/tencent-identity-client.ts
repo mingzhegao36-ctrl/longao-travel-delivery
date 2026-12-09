@@ -38,15 +38,19 @@ export function parseIdentityResult(input: unknown): IdentityResult {
   const base = { providerRequestId: requestId };
   if (response.Error) {
     const code = record(response.Error).Code;
+    if (code === 'UnauthorizedOperation.Arrears' && response.Result === undefined) {
+      return { ...base, state: 'ARREARS', errorCategory: code };
+    }
     const category = typeof code === 'string' ? code.split('.')[0] : '';
-    const known = ['AuthFailure', 'UnauthorizedOperation', 'ResourceUnavailable', 'LimitExceeded', 'InvalidParameter'];
+    const known = ['AuthFailure', 'UnauthorizedOperation', 'ResourceUnavailable', 'LimitExceeded', 'RequestLimitExceeded', 'InvalidParameter'];
     return { ...base, state: 'UNAVAILABLE', errorCategory: known.includes(category) ? category : 'PROVIDER_ERROR' };
   }
   switch (response.Result) {
     case '0': return { ...base, state: 'MATCHED' };
     case '-1': return { ...base, state: 'MISMATCH' };
     case '-2': case '-3': case '-5': return { ...base, state: 'INVALID' };
-    case '-4': case '-6': case '-7': return { ...base, state: 'UNAVAILABLE', errorCategory: 'PROVIDER_UNAVAILABLE' };
+    case '-7': return { ...base, state: 'UNAVAILABLE', errorCategory: 'LimitExceeded' };
+    case '-4': case '-6': return { ...base, state: 'UNAVAILABLE', errorCategory: 'PROVIDER_UNAVAILABLE' };
     default: return { ...base, state: 'UNKNOWN', errorCategory: 'INVALID_RESPONSE' };
   }
 }

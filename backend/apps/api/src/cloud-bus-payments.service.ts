@@ -147,6 +147,7 @@ export class CloudBusPaymentsService {
     for (const line of o.pricing.tickets) {
       await this.store.saveTicket(ctx, { id: randomUUID(), orderId: o.id, passengerId: line.passengerId,
         name: line.name, ticketType: line.ticketType, unitFareFen: line.unitFareFen,
+        ...(o.manualPassengerIds?.includes(line.passengerId) ? { manualIdentityRequired: true as const } : {}),
         eligibleCompanion: line.eligibleCompanion, token: randomBytes(32).toString('hex'),
         state: 'ISSUED', issuedAt: new Date().toISOString() });
     }

@@ -4,6 +4,7 @@ import { AdminBusinessErrors } from './admin-business-errors.js';
 import { allowed, requireBusiness } from './admin-business-policy.js';
 import { config, fail, header, object, text, uuid, type AdminRequest } from './admin-http.js';
 import { audit, session } from './admin-session.js';
+import { manualTicketCounts } from './manual-ticket-read-port.js';
 import { checkinReadiness } from './checkin-readiness.js';
 import { saveCheckinGrant, saveCheckinPlan } from './cloud-checkin-arrange.js';
 import { checkinCatalogToken } from './cloud-checkin-policy.js';
@@ -31,9 +32,12 @@ export class AdminTripCheckinController {
     return this.store.catalog.readSnapshot(async (tx, appid, items) => {
       const { owner } = await authorize(tx, req, id);
       const result = await checkinReadiness(tx, appid, items, id, owner);
+      const counts = await manualTicketCounts(tx, appid, [
+        { id, stops: result.current.stops },
+      ], this.store);
       const after = await authorize(tx, req, id);
       if (after.owner !== owner) fail(403, 'PERMISSION_DENIED');
-      return result.view;
+      return { ...result.view, manualCount: counts.get(id) ?? 0 };
     });
   }
 

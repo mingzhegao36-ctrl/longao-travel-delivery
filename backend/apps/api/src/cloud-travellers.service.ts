@@ -119,7 +119,7 @@ export class CloudTravellersService {
     const reserved = await this.locked(owner, async (tx, appid, people, selfLocked) => {
       const prior = await saveAttempt(tx, appid, owner, data.requestKey);
       const saved = prior && people.find(person => person.id === prior.traveller_id);
-      if (saved && prior.state === 'MATCHED' && saved.version === prior.traveller_version
+      if (saved && ['MATCHED', 'ARREARS'].includes(publicIdentity(prior).state) && saved.version === prior.traveller_version
         && (!id || (id === saved.id && data.version === saved.version - 1))) {
         const replay = prepareTraveller(people, false, saved.id, { ...data, version: saved.version }).person;
         const wasDefault = await this.defaultId(tx, appid, owner) === saved.id;
@@ -144,7 +144,7 @@ export class CloudTravellersService {
     if (reserved.call) {
       const result = await this.provider.verify(reserved.person.name, reserved.person.documentNumber)
         .catch(() => ({ state: 'UNKNOWN' as const, errorCategory: 'CALL_INTERRUPTED' }));
-      await this.db.transaction(tx => completeSaveIdentity(tx, reserved.appid, owner, reserved.row, result));
+      await this.db.transaction(tx => completeSaveIdentity(tx, reserved.appid, owner, reserved.row, result, data.bookingKey));
     }
     return this.locked(owner, async (tx, appid, people, selfLocked) => {
       const row = await saveAttempt(tx, appid, owner, reserved.row.request_key);
@@ -156,7 +156,7 @@ export class CloudTravellersService {
         throw new ConflictException('乘客资料已更新，请刷新后重试');
       }
       const result = await this.persist(tx, appid, owner, person, before, data);
-      return { ...result, identityState: 'MATCHED' };
+      return { ...result, identityState: publicIdentity(row || reserved.row).state };
     });
   }
 

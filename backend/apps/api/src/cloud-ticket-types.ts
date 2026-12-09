@@ -27,6 +27,7 @@ export interface CloudTicket {
   ticketType: string;
   unitFareFen: number;
   eligibleCompanion: boolean;
+  manualIdentityRequired?: true;
   token: string;
   state: 'ISSUED' | 'REFUND_PENDING' | 'REFUNDED' | 'CHECKED_IN' | 'CARE_PENDING';
   careRefundedFen?: number;

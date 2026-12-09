@@ -41,7 +41,7 @@ export function TripList({ catalog, trips, wholeMonth, routeFilter, setRoute, st
 }
 
 type Dispatch = { token: string; driver: string };
-type Board = { enabled: boolean; canManage?: boolean; token?: string; assignedDriver?: string; issue?: string;
+type Board = { enabled: boolean; manualCount?: number; canManage?: boolean; token?: string; assignedDriver?: string; issue?: string;
   drivers?: { accountId: string; label: string }[] };
 type Vehicle = { plate: string; seats: number; enabled: boolean };
 
@@ -120,6 +120,7 @@ export function TripManager({ trip, catalog, busy, pendingControls, message, sub
       <label className="minirow"><b>执行车辆</b><select disabled={!board?.canManage || !!fleetError} value={plate} onChange={e => setPlate(e.target.value)}>
         <option value="">待调度</option>{plate && !vehicles.some(v => v.plate === plate) && <option>{plate}</option>}
         {vehicles.map(v => <option key={v.plate} value={v.plate}>{v.plate} · {v.seats} 座</option>)}</select></label>
+      {board?.manualCount !== undefined && <p>本班待人工查验 {board.manualCount} 人</p>}
       <label className="minirow"><b>司机</b><select disabled={!board?.canManage} value={driver} onChange={e => setDriver(e.target.value)}>
         <option value="">待调度</option>{driver && !board?.drivers?.some(d => d.accountId === driver) && <option value={driver}>原安排司机</option>}
         {board?.drivers?.map(d => <option key={d.accountId} value={d.accountId}>{d.label}</option>)}</select></label></fieldset>

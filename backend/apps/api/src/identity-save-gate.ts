@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { classifyIdentityResult } from './identity-arrears.js';
+import { BadRequestException, ConflictException, HttpException, ServiceUnavailableException } from '@nestjs/common';
 import type { SqlExecutor } from './database.service.js';
 import { reserveIdentityBudget } from './identity-budget.js';
 import { identityDay, identityHash, identityLimits, validateIdentityNumber, type IdentityResult } from './identity-policy.js';
@@ -16,9 +17,15 @@ export async function saveAttempt(tx: SqlExecutor, appid: string, owner: string,
 
 export function requireSaveMatch(row: IdentityRow) {
   const state = publicIdentity(row).state;
-  if (state === 'MATCHED') return;
+  if (state === 'MATCHED' || state === 'ARREARS') return;
   if (state === 'MISMATCH') throw new BadRequestException('姓名与身份证号不一致，请核对后重试');
   if (state === 'INVALID') throw new BadRequestException('姓名或身份证信息无效，请核对后重试');
+  if (state === 'UNAVAILABLE' && ['LimitExceeded', 'RequestLimitExceeded'].includes(row.error_category || '')) {
+    throw new HttpException('核验服务限流，请稍后重试', 429);
+  }
+  if (state === 'UNAVAILABLE' && row.error_category === 'AuthFailure') {
+    throw new ServiceUnavailableException('核验服务鉴权失败，请联系客服');
+  }
   if (state === 'UNAVAILABLE') throw new ServiceUnavailableException('实名核验服务暂不可用，请稍后重新核验');
   if (state === 'UNKNOWN') throw new ServiceUnavailableException('实名核验结果未明确，请稍后重试');
   throw new ServiceUnavailableException('实名核验暂不可用，请稍后重试');
@@ -76,8 +83,9 @@ export async function reserveSaveIdentity(
 }
 
 export async function completeSaveIdentity(
-  tx: SqlExecutor, appid: string, owner: string, row: IdentityRow, result: IdentityResult,
+  tx: SqlExecutor, appid: string, owner: string, row: IdentityRow, result: IdentityResult, bookingKey?: unknown,
 ) {
+  result = await classifyIdentityResult(tx, appid, owner, row.identity_hash, result, bookingKey);
   const completed = Date.now();
   await tx.query(
     `UPDATE cloud_identity_verifications

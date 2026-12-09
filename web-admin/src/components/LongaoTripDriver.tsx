@@ -4,6 +4,7 @@ import { longaoApi } from '@/lib/longao-api';
 
 interface EnabledBoard {
   enabled: true;
+  manualCount?: number;
   canManage:boolean; assignedDriver:string; assignedStations:string[]; token:string;
   drivers:{accountId:string;label:string}[]; stops:{id:string;name:string}[];
 }
@@ -50,6 +51,7 @@ export function LongaoTripDriver({tripId,csrf}:{tripId:string;csrf:string}) {
     } catch(e){setMessage(e instanceof Error?e.message:'保存失败');}
     finally{setBusy(false);}
   }}>
+    {board?.manualCount !== undefined && <p>本班待人工查验 {board.manualCount} 人</p>}
     <select aria-label="核销司机" className={field} value={driver} required onChange={e=>setDriver(e.target.value)}>
       <option value="">选择司机</option>{board?.drivers.map(d=><option key={d.accountId} value={d.accountId}>{d.label}</option>)}
     </select>

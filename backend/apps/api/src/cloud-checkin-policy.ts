@@ -40,6 +40,7 @@ export interface CloudCheckinGrant {
   updatedAt: string;
 }
 export interface CloudCheckinReceipt {
+  manualDecision?: 'MATCH' | 'MISMATCH';
   ticketId: string;
   tripId: string;
   stationId: string;

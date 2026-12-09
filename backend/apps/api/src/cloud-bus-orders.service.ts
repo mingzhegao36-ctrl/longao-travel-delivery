@@ -75,11 +75,11 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
       const people = await this.travellers.readPeople(tx, appid, owner);
       if (data.selectionVersion !== selection.selectionVersion) throw new ConflictException('班次或价格已变更，请刷新');
       const selected = this.people(people, references);
-      await requireVerifiedPassengers(tx, appid, owner, selected);
+      const manualPassengerIds = await requireVerifiedPassengers(tx, appid, owner, selected, data.bookingKey);
       const price = pricePassengers(selected, selection.departureAt.slice(0, 10), selection.referenceFareFen);
       if (price.totalFen <= 0) throw new ConflictException('该区间尚未配置可支付票价');
       if (price.seatCount > selection.remaining) throw new ConflictException('所选区间余票不足');
-      return {...price, remaining: selection.remaining};
+      return { ...price, manualPassengerIds, remaining: selection.remaining };
     });
   }
   async create(owner: string, input: unknown) {
@@ -125,7 +125,12 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
       if (selection.selectionVersion !== canonical.selectionVersion)
         throw new ConflictException('班次或区间价格已更新，请刷新');
       const passengers = this.people(people, canonical.passengerRefs);
-      await requireVerifiedPassengers(tx, appid, owner, passengers);
+      const manualPassengerIds = await requireVerifiedPassengers(tx, appid, owner, passengers, requestKey, true);
+      const acknowledgedManualIds = data.acknowledgedManualIds;
+      if (manualPassengerIds.length && (!Array.isArray(acknowledgedManualIds)
+        || !manualPassengerIds.every(id => acknowledgedManualIds.includes(id)))) {
+        throw new ConflictException('请重新报价，确认待查乘客须携带本人有效身份证件原件');
+      }
       const pricing = pricePassengers(passengers, selection.departureAt.slice(0, 10), selection.referenceFareFen);
       if (pricing.totalFen <= 0)
         throw new ConflictException('该区间尚未配置可支付票价');
@@ -146,6 +151,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
         fulfillmentStatus: 'UNCONFIRMED',
         inventoryStatus: 'HELD',
         selection,
+        ...(manualPassengerIds.length ? { manualPassengerIds } : {}),
         passengers,
         contact,
         pricing,
@@ -170,6 +176,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
         ]);
       await tx.query('UPDATE cloud_traveller_locks SET self_locked=1 WHERE appid=$1 AND owner_id=$2', [appid, owner]);
       await this.event(tx, appid, o, 'SUBMITTED_AND_HELD');
+      if (manualPassengerIds.length) await this.event(tx, appid, o, 'MANUAL_ID_REQUIRED');
       return cloudOrderView(o);
     });
   }

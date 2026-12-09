@@ -1,3 +1,4 @@
+import { manualTicketCounts } from './manual-ticket-read-port.js';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Principal } from './access.js';
 import type { Route, Trip } from './catalog.service.js';
@@ -82,13 +83,14 @@ export function cloudCheckinBoard(store: CloudTicketStore, p: Principal) {
         }) : [],
       });
     }
+    const manualCounts = await manualTicketCounts(tx, appid, trips, store);
     const people = manage ? users.flatMap(person => person.roles
       .filter(role => isCheckinStaff(person, role)).map(role => ({
       id: person.id, name: person.name, role, driverId: person.driverId, merchantId: person.merchantId,
     }))) : [];
     const drivers = manage ? qualifiedDriverChoices(users, appid).map(({ accountId, ...driver }) => driver) : [];
     return {
-      actorId: u.id, role: p.role, manage, trips, people, drivers,
+      actorId: u.id, role: p.role, manage, trips: trips.map(trip => ({ ...trip, manualCount: manualCounts.get(trip.id) ?? 0 })), people, drivers,
       dataMode: 'mysql-checkin', scopeNote: '核销司机安排仅用于检票授权，不代表车辆资源调度或派车完成',
     };
   });

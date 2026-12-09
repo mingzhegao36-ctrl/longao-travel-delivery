@@ -1,10 +1,10 @@
 import { message, request, token, openLogin, localPreview, ApiError } from '../../utils/session';
 import { newRequestKey } from '../../utils/bus-orders';
-import { storage, checkinData, clearedCheckinNotice, type Board, type Preview, type Receipt, type Pending, type CheckinEvent } from '../../utils/checkin';
+import { refreshManualCount, storage, checkinData, clearedCheckinNotice, type Board, type Preview, type Receipt, type Pending, type CheckinEvent } from '../../utils/checkin';
 import {
   boardView, tripView, grantCommand, planCommand, scanIssue, receiptView, previewView,
   recoveryView, historyView, hiddenView, loadingView, assignmentError, selectedStations, scanContextMatches,
-  pickerChange, inspectionTarget, inspectErrorView, type ScanSession,
+  pickerChange, checkinField, inspectionTarget, inspectErrorView, type ScanSession,
 } from '../../utils/checkin-model';
 Page({
   epoch: 0,
@@ -82,11 +82,8 @@ Page({
     this.setData({ stationChoices: selectedStations(this.data.stationChoices, e.detail.value) });
   },
   field(e: WechatMiniprogram.Input) {
-    if (this.data.busy) return;
-    const key = String(e.currentTarget.dataset.key);
-    if (key === 'reason' || key === 'planReason' || (key === 'inputCode' && this.data.local)) {
-      this.setData({ [key]: e.detail.value });
-    }
+    const patch = checkinField(this.data, e.currentTarget.dataset.key, e.detail.value);
+    if (patch) this.setData(patch);
   },
   async savePlan() {
     const command = planCommand(this.data);
@@ -187,27 +184,30 @@ Page({
       if (epoch === this.epoch) this.setData({ busy: false });
     }
   },
-  async confirm() {
+  async confirm(event?: {currentTarget?: {dataset?: {decision?: string}}}) {
     const { trip, preview, board } = this.data;
     if (this.data.busy || this.data.pending || !trip || !preview || !board || !this.code) return;
+    const decision = event?.currentTarget?.dataset?.decision;
+    if (preview.manualIdentityRequired && decision !== 'MATCH' && decision !== 'MISMATCH') return;
     this.scanSession = null;
     const station = trip.stops[this.data.stationIndex];
     if (!station) return;
     const pending = { tripId: trip.id, requestKey: newRequestKey() };
     const epoch = ++this.epoch, started = token(), key = storage(board.actorId, board.dataMode);
-    // Only the retry ID and trip are persisted.
     wx.setStorageSync(key, pending);
     this.setData({ pending, busy: true, error: '' });
     try {
       const receipt = await request<Receipt>(`/checkin/trips/${encodeURIComponent(trip.id)}/confirm`, 'POST', {
         code: this.code, stationId: station.stationId, requestKey: pending.requestKey,
         grantVersion: preview.grantVersion, planVersion: preview.planVersion,
+        ...(preview.manualIdentityRequired ? { manualDecision: decision } : {}),
       });
       if (!this.current(epoch, started)) return;
       wx.removeStorageSync(key);
       this.code = '';
       this.setData({ ...clearedCheckinNotice, pending: null, preview: null, receipt: receiptView(receipt) });
       wx.pageScrollTo?.({ selector: '#checkin-success', duration: 200 });
+      await refreshManualCount(this, receipt, trip.id, epoch, started);
     } catch (e) {
       if (this.current(epoch, started)) {
         // Keep uncertain results recoverable.
@@ -234,6 +234,7 @@ Page({
       wx.removeStorageSync(key);
       this.code = '';
       this.setData(recoveryView(result.receipt));
+      await refreshManualCount(this, result.receipt, pending.tripId, epoch, started);
     } catch (e) {
       if (this.current(epoch, started)) {
         this.setData({ error: message(e) + '；保留原请求标识，由管理员核对记录。' });

@@ -21,6 +21,7 @@ export interface Selection {
   remaining: number;
 }
 export interface Pricing {
+  manualPassengerIds?: string[];
   grossFen?: number;
   discountFen?: number;
   discountRuleVersion?: string;
@@ -83,7 +84,9 @@ export interface BusOrder {
     }[];
   };
   selection: Selection;
+  manualPassengerIds?: string[];
   passengers: {
+    id?: string;
     name: string;
     documentNumberMasked?: string;
     birthDate?: string;
@@ -209,5 +212,10 @@ export function writePending(userId: string, pending: Pending) { wx.setStorageSy
 export function clearPending(userId: string, requestKey: string) {
   if (readPending(userId)?.requestKey === requestKey) wx.removeStorageSync(key(userId));
 }
+export function withBookingKey(url: string, key?: string) {
+  if (!key) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'bookingKey=' + encodeURIComponent(key);
+}
+
 export function newRequestKey() { return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`; }
 export function chinaTime(iso: string) { return new Date(Date.parse(iso) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' '); }

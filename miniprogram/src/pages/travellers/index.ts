@@ -1,7 +1,7 @@
 import { ApiError, message, onSessionChange, request, token } from '../../utils/session';
 import { documentLabel, documentOptions, passportFieldErrors, type Traveller } from '../../utils/travellers';
 import { canVerify, identityLabel, type IdentityStatus } from '../../utils/identity-verification';
-import { newRequestKey } from '../../utils/bus-orders';
+import { newRequestKey, withBookingKey } from '../../utils/bus-orders';
 
 const blankForm = {
   id: '', version: 0, name: '', documentType: 'CN_ID', documentNumber: '', birthDate: '', isSelf: false,
@@ -24,7 +24,9 @@ Page({
     numberHint: '', today: '', dataMode: '',
     passportErrors: { country: '', expiry: '' },
   },
-  onLoad() {
+  _bookingKey: '',
+  onLoad(options: Record<string, string | undefined> = {}) {
+    this._bookingKey = options.bookingKey || '';
     this._unsubscribe = onSessionChange(() => this.onHide());
   },
   onShow() { void this.load(); },
@@ -135,6 +137,7 @@ Page({
       await request(`/identity-verifications/${encodeURIComponent(person.id)}`, 'POST', {
         requestKey: this._verificationKeys[slot], version: person.version,
         consent: 'IDENTITY_V1', retryUnknown,
+        ...(this._bookingKey ? { bookingKey: this._bookingKey } : {}),
       });
       if (epoch !== this._epoch || token() !== startedToken) return;
       delete this._verificationKeys[slot];
@@ -178,13 +181,13 @@ Page({
   },
   openAdd() {
     if (this.data.busy || this.data.verificationBusy || this.data.loading) return;
-    wx.navigateTo({ url: '/pages/traveller-edit/index' });
+    wx.navigateTo({ url: withBookingKey('/pages/traveller-edit/index', this._bookingKey) });
   },
   openEdit(event: WechatMiniprogram.BaseEvent) {
     if (this.data.busy || this.data.verificationBusy || this.data.loading) return;
     const person = this.data.travellers.find(item => item.id === event.currentTarget.dataset.id);
     if (!person?.editable) return;
-    wx.navigateTo({ url: '/pages/traveller-edit/index?id=' + encodeURIComponent(person.id) });
+    wx.navigateTo({ url: withBookingKey('/pages/traveller-edit/index?id=' + encodeURIComponent(person.id), this._bookingKey) });
   },
   login() { wx.navigateTo({ url: '/pages/login/index?returnTo=travellers' }); },
   add(event: WechatMiniprogram.BaseEvent) {

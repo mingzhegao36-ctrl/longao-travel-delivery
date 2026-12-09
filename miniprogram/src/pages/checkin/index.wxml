@@ -38,25 +38,29 @@
   <view wx:if="{{preview}}" id="ticket-preview" class="result-card result-ready">
     <view class="result-heading">
       <text class="result-symbol">✓</text>
-      <text>验票通过</text>
+      <text>{{preview.manualIdentityRequired ? '请查验本人证件原件' : '验票通过'}}</text>
     </view>
     <view class="result-description">尚未核销，请核对乘客后点击确认</view>
     <view class="passenger-name">
-      {{preview.nameMasked}}
+      {{preview.passengerName || preview.nameMasked}}
       <text class="ticket-kind">{{preview.ticketType === 'CHILD_HALF' ? '儿童半价' : '成人票'}}</text>
     </view>
     <view class="result-route">{{preview.fromName}} → {{preview.toName}}</view>
     <view class="result-help">{{preview.departureAt}} 发车 · 北京时间</view>
-    <button class="{{pending ? 'scan-again' : 'primary-button btn-primary'}}" bindtap="confirm" disabled="{{busy || pending}}">
-      {{board.dataMode === 'mysql-checkin' ? '确认登乘核销' : '确认本地模拟核销'}}
+    <view wx:if="{{preview.manualIdentityRequired}}" class="notice">待人工查验 · {{preview.documentMasked}}。请当面核对车票、乘客及本人有效身份证件原件。</view>
+    <button wx:if="{{preview.manualIdentityRequired}}" bindtap="confirm" data-decision="MISMATCH" disabled="{{busy || pending}}">
+      票、人、证不一致，登记并暂停登乘
+    </button>
+    <button data-decision="MATCH" class="{{pending ? 'scan-again' : 'primary-button btn-primary'}}" bindtap="confirm" disabled="{{busy || pending}}">
+      {{preview.manualIdentityRequired ? '核对通过并核销' : board.dataMode === 'mysql-checkin' ? '确认登乘核销' : '确认本地模拟核销'}}
     </button>
   </view>
-  <view wx:if="{{receipt}}" class="result-card result-success check-receipt" id="checkin-success">
+  <view wx:if="{{receipt}}" class="result-card {{receipt.manualDecision === 'MISMATCH' ? 'result-error' : 'result-success'}} check-receipt" id="checkin-success">
     <view class="result-heading">
-      <text class="result-symbol">✓</text>
-      <text>{{receipt.mode === 'CLOUD_MYSQL' ? '核销成功' : '本地核销成功'}}</text>
+      <text class="result-symbol">{{receipt.manualDecision === 'MISMATCH' ? '!' : '✓'}}</text>
+      <text>{{receipt.manualDecision === 'MISMATCH' ? '查验未通过' : receipt.mode === 'CLOUD_MYSQL' ? '核销成功' : '本地核销成功'}}</text>
     </view>
-    <view class="result-description">本次登乘已登记，无需重复核销</view>
+    <view class="result-description">{{receipt.manualDecision === 'MISMATCH' ? '已登记票、人、证不一致，车票仍未核销' : '本次登乘已登记，无需重复核销'}}</view>
     <view class="receipt-detail">票号 {{receipt.ticketId}}</view>
     <view>{{receipt.checkedAt}}（北京时间）</view>
   </view>
@@ -84,6 +88,8 @@
         </view>
         <view class="departure-caption">始发时间 · 北京时间</view>
         <view class="trip-route">{{trip.routeName}}</view>
+        <view wx:if="{{trip.manualCountStale}}" class="small-note">待查人数待刷新</view>
+        <view wx:elif="{{trip.manualCount}}" class="small-note">待人工查验 {{trip.manualCount}} 人</view>
       </view>
     </picker>
     <view wx:if="{{board.manage && trip && board.dataMode === 'mysql-checkin'}}" class="panel">

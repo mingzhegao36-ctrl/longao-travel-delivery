@@ -138,6 +138,7 @@
           <view wx:for="{{ticketRows}}" wx:key="index" class="price-row">
             <view>
               {{item.name}} · {{item.label}}
+              <view wx:if="{{item.manualIdentityRequired}}" class="small-note">待人工查验，乘车时请携带本人有效身份证件原件。</view>
               <view wx:if="{{item.companion}}" class="small-note">陪同成人：{{item.companion}}</view>
             </view>
             <text>¥{{item.amount}}</text>

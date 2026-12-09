@@ -73,6 +73,7 @@ export function orderPresentation(order: BusOrder, local: boolean, actionError: 
         ? '' : order.selection.from?.guidance || '',
     },
     passengerRows: (order.passengers || []).map(person => ({
+      ...(person.id && order.manualPassengerIds?.includes(person.id) ? { manualIdentityRequired: true } : {}),
       ...person, name: displayLabel(person.name, local),
     })),
     contactDisplay: local && order.contact.name === '虚构预览联系人'

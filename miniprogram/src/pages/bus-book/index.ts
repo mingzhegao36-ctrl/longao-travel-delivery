@@ -7,7 +7,7 @@ import { ApiError, localPreview, message, request, token, type Profile } from '.
 import { price, bookingNotice, canBookRoute } from '../../utils/catalog';
 import { documentLabel, type Traveller } from '../../utils/travellers';
 import {
-  bookingUrl, clearPending, intermediateRefundNotice, newRequestKey, readPending, selectionQuery, writePending,
+  bookingUrl, withBookingKey, clearPending, intermediateRefundNotice, newRequestKey, readPending, selectionQuery, writePending,
   type BookingParams, type BusOrder, type Selection, type Pricing,
 } from '../../utils/bus-orders';
 Page({
@@ -16,6 +16,7 @@ Page({
   _params: { tripId: '', fromId: '', toId: '' } as BookingParams, _epoch: 0, _owner: '', _requestKey: '', _quoteEpoch: 0,
   _quoteTimer: null as ReturnType<typeof setTimeout> | null,
   _contactEdited: false,
+  _bookingKey: '',
   data: {
     refundRulesMode: '',
     paymentNotice: '支付能力待确认',
@@ -29,7 +30,7 @@ Page({
     quote: null as Pricing | null,
     quoteLoading: false,
     quoteError: '',
-    ticketRows: [] as { name: string; label: string; amount: string; companion: string }[],
+    ticketRows: [] as ReturnType<typeof quoteDisplay>['ticketRows'],
     total: '',
     loading: true,
     busy: false,
@@ -76,6 +77,7 @@ Page({
       if (epoch !== this._epoch || (profile && token() !== startedToken)) return;
       if (this._owner !== (profile?.id || '')) {
         this._contactEdited = false;
+        this._bookingKey = '';
         this._owner = profile?.id || ''; this._requestKey = '';
         this.setData({ passengers: [], selectedCount: 0, hasSelf: false, contactName: '', contactPhone: '',couponIndex:0,couponClaimId:'',coupons:[{id:'',label:'不使用优惠券'}],couponNotice:'' });
       }
@@ -95,6 +97,7 @@ Page({
           if (result.ended === true || pending.rejected === true) {
             clearPending(profile.id, pending.requestKey);
             this._requestKey = '';
+            if (result.ended) this._bookingKey = '';
           } else {
             if (selectionQuery(pending) !== selectionQuery(this._params)) {
               this.setData({ pendingUrl: bookingUrl(pending), error: '上一次提交结果待核对。可核对后改选本班，已有订单会直接打开。' });
@@ -155,8 +158,12 @@ Page({
     if (!selection || !this.data.profile || !selected.length) return;
     this.setData({ quoteLoading: true });
     try {
+      if (selected.some(person => person.identityState === 'ARREARS')) {
+        this._bookingKey ||= this._requestKey || newRequestKey();
+      }
       const quote = await request<Pricing>('/orders/bus/quote', 'POST', {
         ...this._params,
+        ...(this._bookingKey ? { bookingKey: this._bookingKey } : {}),
         selectionVersion: selection.selectionVersion,
         ...(this.data.couponClaimId ? { couponClaimId: this.data.couponClaimId } : {}),
         passengerRefs: selected.map(person => ({ id: person.id, version: person.version })),
@@ -176,7 +183,8 @@ Page({
   managePassengers() {
     if (this.data.busy) return;
     const url = this.data.hasSelf ? '/pages/travellers/index' : '/pages/traveller-edit/index?self=yes';
-    wx.navigateTo({ url });
+    if (!this.data.local) this._bookingKey ||= newRequestKey();
+    wx.navigateTo({ url: withBookingKey(url, this.data.local ? '' : this._bookingKey) });
   },
   acknowledge(event: WechatMiniprogram.CheckboxGroupChange) { if (!this.data.busy && !this.data.successId) this.setData({ acknowledged: event.detail.value.includes('yes') }); },
   demo() { demoBookingContact(this); },
@@ -207,6 +215,7 @@ Page({
       if (!result.order && result.ended !== true) throw new Error('原提交结果待核对');
       clearPending(owner, pending.requestKey);
       this._requestKey = '';
+      this._bookingKey = '';
       if (result.order) {
         this.finish(result.order.id);
         return;
@@ -237,7 +246,7 @@ Page({
     if(!this.data.quote || this.data.quoteLoading){this.setData({submitError:'请先核对有效的票价与陪同关系'});return;}
     const startedToken = token();
     const retryingUnknown = Boolean(this._requestKey);
-    this._requestKey ||= newRequestKey();
+    this._requestKey ||= this._bookingKey || newRequestKey();
     const requestKey = this._requestKey;
     const pending = { ...this._params, requestKey };
     this.setData({ busy: true, submitError: '' });
@@ -246,6 +255,7 @@ Page({
       writePending(profile.id, pending);
       const order = await request<BusOrder>('/orders/bus', 'POST', {
         ...this._params, requestKey, selectionVersion: selection.selectionVersion, passengerRefs, contact,
+        ...(this.data.quote.manualPassengerIds?.length ? { acknowledgedManualIds: this.data.quote.manualPassengerIds } : {}),
         acknowledged: true, ...(this.data.couponClaimId ? { couponClaimId: this.data.couponClaimId } : {}),
       });
       if (token() !== startedToken) return;

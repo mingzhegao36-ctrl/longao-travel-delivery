@@ -104,6 +104,13 @@ export function inspectErrorView(reason: string) {
   return { ...clearedCheckinNotice, error: reason };
 }
 
+export function checkinField(data: {busy: boolean; local: boolean}, key: unknown, value: string) {
+  if (!data.busy && (key === 'reason' || key === 'planReason' || (key === 'inputCode' && data.local))) {
+    return { [key]: value };
+  }
+  return undefined;
+}
+
 export function previewView(preview: Preview) {
   return {
     ...clearedCheckinNotice,

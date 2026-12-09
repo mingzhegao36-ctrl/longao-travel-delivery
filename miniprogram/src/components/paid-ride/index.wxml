@@ -80,6 +80,7 @@
     </view>
     <view wx:for="{{passengers}}" wx:key="index" class="person">
       <text class="name">{{item.name}}</text>
+      <text wx:if="{{item.manualIdentityRequired}}" class="muted">人工查验票 · 乘车时请携带本人有效身份证件原件</text>
       <text wx:if="{{item.documentNumberMasked}}" class="muted">证件 {{item.documentNumberMasked}}</text>
     </view>
   </view>

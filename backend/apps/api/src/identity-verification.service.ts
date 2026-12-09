@@ -1,3 +1,4 @@
+import { classifyIdentityResult } from './identity-arrears.js';
 import { reserveIdentityBudget } from './identity-budget.js';
 import {
   BadRequestException, ConflictException, Inject, Injectable,
@@ -14,6 +15,7 @@ interface VerificationInput {
   requestKey: string;
   version: number;
   retryUnknown: boolean;
+  bookingKey: unknown;
 }
 
 function verificationInput(input: unknown): VerificationInput {
@@ -26,7 +28,7 @@ function verificationInput(input: unknown): VerificationInput {
     || !Number.isSafeInteger(data.version) || Number(data.version) < 1) {
     throw new BadRequestException('请确认核验授权并刷新乘客资料');
   }
-  return { requestKey: data.requestKey, version: Number(data.version), retryUnknown: data.retryUnknown === true };
+  return { requestKey: data.requestKey, bookingKey: data.bookingKey, version: Number(data.version), retryUnknown: data.retryUnknown === true };
 }
 
 @Injectable()
@@ -108,18 +110,19 @@ export class IdentityVerificationService {
     if (!reserved.person) return publicIdentity(reserved.row);
     const result = await this.provider.verify(reserved.person.name, reserved.person.documentNumber)
       .catch(() => ({ state: 'UNKNOWN' as const, errorCategory: 'CALL_INTERRUPTED', providerRequestId: undefined }));
-    await this.complete(appid, owner, reserved.row, reserved.person, result, limits.cacheMs);
+    await this.complete(appid, owner, reserved.row, reserved.person, result, limits.cacheMs, data.bookingKey);
     return this.currentStatus(appid, owner, id);
   }
 
   private async complete(
     appid: string, owner: string, attempt: IdentityRow, person: Traveller,
-    result: Awaited<ReturnType<TencentIdentityClient['verify']>>, cacheMs: number,
+    result: Awaited<ReturnType<TencentIdentityClient['verify']>>, cacheMs: number, bookingKey: unknown,
   ) {
     await this.db.transaction(tx => this.travellers.withOwner(tx, appid, owner, async (_tx, _appid, people) => {
       const current = people.find(item => item.id === person.id);
       const unchanged = current?.version === person.version && identityHash(appid, owner, current) === attempt.identity_hash;
       const completed = Date.now();
+      result = await classifyIdentityResult(tx, appid, owner, attempt.identity_hash, result, bookingKey);
       const state = unchanged ? result.state : 'UNKNOWN';
       await tx.query(
         `UPDATE cloud_identity_verifications

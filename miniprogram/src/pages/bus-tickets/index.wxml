@@ -23,6 +23,7 @@
     <block wx:if="{{selected}}">
       <view wx:if="{{selected.qr}}" class="ticket-state">有效乘车码</view>
       <view wx:elif="{{selected.state === 'CHECKED_IN'}}" class="ticket-state checked">已核销</view>
+      <view wx:if="{{selected.manualIdentityRequired && selected.state === 'ISSUED'}}" class="notice">待人工查验，乘车时请携带本人有效身份证件原件。</view>
       <view class="price">¥{{amount}}</view>
       <canvas wx:if="{{selected.qr}}" class="code" canvas-id="ticketCode" style="width:{{canvasSize}}px;height:{{canvasSize}}px" />
       <view wx:elif="{{selected.state === 'SUSPENDED'}}" class="error-box ui-state-card">班次已停运，请查看停运退款进度。检票记录保留。</view>

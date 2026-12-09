@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { travellerKeyConfigured } from './traveller-crypto.js';
 import type { Traveller } from './travellers.service.js';
 
-export type IdentityState = 'PENDING' | 'UNKNOWN' | 'MATCHED' | 'MISMATCH' | 'INVALID' | 'UNAVAILABLE';
+export type IdentityState = 'PENDING' | 'UNKNOWN' | 'MATCHED' | 'MISMATCH' | 'INVALID' | 'UNAVAILABLE' | 'ARREARS';
 export interface IdentityResult {
   state: IdentityState;
   providerRequestId?: string;

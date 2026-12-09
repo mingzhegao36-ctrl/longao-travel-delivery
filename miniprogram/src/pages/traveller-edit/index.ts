@@ -19,6 +19,7 @@ Page({
   _unsubscribe: null as (() => void) | null,
   _targetId: '',
   _isSelf: false,
+  _bookingKey: '',
   _genderChosen: false,
   _saveKey: '',
   _saveFingerprint: '',
@@ -42,6 +43,7 @@ Page({
   },
   onLoad(options: Record<string, string | undefined>) {
     this._unsubscribe = onSessionChange(() => this.onHide());
+    this._bookingKey = options.bookingKey || '';
     this._targetId = options.id || '';
     this._isSelf = options.self === 'yes';
     wx.setNavigationBarTitle({ title: this._targetId ? '编辑乘客' : this._isSelf ? '绑定本人资料' : '添加乘客' });
@@ -251,6 +253,7 @@ Page({
       if (epoch !== this._epoch || token() !== startedToken) return;
       await request(`/travellers${form.id ? `/${encodeURIComponent(form.id)}` : ''}`, 'POST', {
         ...form,
+        ...(this._bookingKey ? { bookingKey: this._bookingKey } : {}),
         ...(verify ? { consent: 'IDENTITY_V1', requestKey: this._saveKey, retryUnknown: this._saveRetryUnknown } : {}),
         documentNumber: form.documentNumber.trim(),
         isDefaultContact: form.isDefaultContact === !!original?.isDefaultContact ? undefined : form.isDefaultContact,
@@ -267,7 +270,10 @@ Page({
     } catch (error) {
       if (epoch === this._epoch && token() === startedToken) {
         this._saveRetryUnknown = message(error) === '实名核验结果未明确，请稍后重试';
-        if (message(error) === '实名核验服务暂不可用，请稍后重新核验') this._saveKey = '';
+        if (['实名核验服务暂不可用，请稍后重新核验', '核验服务鉴权失败，请联系客服',
+          '核验服务限流，请稍后重试'].includes(message(error))) {
+          this._saveKey = '';
+        }
         this.setData({ formError: message(error) });
       }
     } finally {

@@ -38,6 +38,20 @@ function groupShortcuts(entries: HomeShortcut[]) {
 }
 
 Page({
+  onShareAppMessage() {
+    return {
+      title: '龙奥出行 · 旅游直通车',
+      path: '/pages/home/index',
+      imageUrl: '/assets/home/service-bus-snow.jpg',
+    };
+  },
+  onShareTimeline() {
+    return {
+      title: '龙奥出行 · 旅游直通车',
+      query: '',
+      imageUrl: '/assets/brand/longao-logo.png',
+    };
+  },
   closeRefundRules() { closeRefundRules(this); },
   _epoch: 0,
   _visible: false,

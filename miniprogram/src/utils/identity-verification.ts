@@ -13,6 +13,7 @@ const labels: Record<string, string> = {
   MISMATCH: '姓名与身份证号不一致，请修改',
   INVALID: '证件信息未通过核验，请核对',
   UNAVAILABLE: '核验服务暂不可用，请稍后重试',
+  ARREARS: '联网核验欠费，购票时需确认人工查验',
   EXPIRED: '核验已过期，请重新核验',
   UNSUPPORTED: '此证件尚未联网核验',
 };
@@ -23,5 +24,5 @@ export function identityLabel(state: string, documentType?: string) {
 }
 
 export function canVerify(state: string) {
-  return ['UNVERIFIED', 'UNKNOWN', 'UNAVAILABLE', 'EXPIRED', 'MISMATCH', 'INVALID'].includes(state);
+  return ['UNVERIFIED', 'ARREARS', 'UNKNOWN', 'UNAVAILABLE', 'EXPIRED', 'MISMATCH', 'INVALID'].includes(state);
 }

@@ -34,6 +34,7 @@ export function quoteDisplay(quote: Pricing, price: (fen: number) => string) {
     quote, discount: price(quote.discountFen || 0), total: price(quote.totalFen),
     ticketRows: quote.tickets.map(ticket => ({
       name: ticket.name,
+      manualIdentityRequired: quote.manualPassengerIds?.includes(ticket.passengerId),
       label: ticket.ticketType === 'CHILD_HALF' ? '儿童半价' : ticket.eligibleCompanion ? '成人票（可陪同）' : '成人票（未满18岁）',
       amount: price(ticket.unitFareFen),
       companion: quote.tickets.find(adult => adult.passengerId === ticket.companionId)?.name || '',

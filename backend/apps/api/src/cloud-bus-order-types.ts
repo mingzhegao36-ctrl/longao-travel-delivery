@@ -26,6 +26,7 @@ export interface CloudOrder {
   rebooking?: { sourceOrderId: string; refundId: string };
   selection: Selection;
   passengers: Traveller[];
+  manualPassengerIds?: string[];
   contact: {
     name: string;
     phone: string;

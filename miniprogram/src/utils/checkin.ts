@@ -1,3 +1,4 @@
+import { request } from './session';
 import { chinaTime } from './bus-orders';
 export interface Grant {
   userId: string;
@@ -10,6 +11,8 @@ export interface Grant {
   stationNames: string[];
 }
 export interface CheckinTrip {
+  manualCount?: number;
+  manualCountStale?: boolean;
   id: string;
   routeName: string;
   planVersion: number;
@@ -47,6 +50,9 @@ export interface Board {
   }[];
 }
 export interface Preview {
+  manualIdentityRequired?: boolean;
+  passengerName?: string;
+  documentMasked?: string;
   ticketId: string;
   nameMasked: string;
   ticketType: string;
@@ -57,12 +63,40 @@ export interface Preview {
   planVersion: number;
 }
 export interface Receipt {
+  manualDecision?: 'MATCH' | 'MISMATCH';
   ticketId: string;
   stationId: string;
   actorId: string;
   checkedAt: string;
   mode: string;
 }
+interface CountPage {
+  data: { board: Board | null; trip: CheckinTrip | null };
+  current(epoch: number, started: string): boolean;
+  setData(patch: Record<string, unknown>): void;
+}
+
+export async function refreshManualCount(
+  page: CountPage, receipt: Receipt | null, tripId: string, epoch: number, started: string,
+) {
+  if (receipt?.manualDecision !== 'MATCH') return;
+  let count: number | undefined;
+  try {
+    const latest = await request<Board>('/checkin');
+    count = latest.trips.find(trip => trip.id === tripId)?.manualCount;
+  } catch {
+    // The check-in already committed. Keep its receipt and flag the count for refresh.
+    count = undefined;
+  }
+  const { board, trip } = page.data;
+  if (!page.current(epoch, started) || !board) return;
+  const counter = count === undefined ? { manualCountStale: true } : { manualCount: count, manualCountStale: false };
+  page.setData({
+    board: { ...board, trips: board.trips.map(item => item.id === tripId ? { ...item, ...counter } : item) },
+    ...(trip?.id === tripId ? { trip: { ...trip, ...counter } } : {}),
+  });
+}
+
 export interface Pending {
   tripId: string;
   requestKey: string;
@@ -85,7 +119,7 @@ export function eventView(e: CheckinEvent, board: Board | null) {
     : board?.people.find(p => p.id === g.userId)?.name || String(g.userId || '');
   return {
     actor: e.actor_id, target, reason: typeof g.reason === 'string' ? g.reason : '',
-    action: isPlan ? '核销司机安排' : g.enabled === true ? '授权/更新' : '撤销',
+    action: e.kind === 'ID_MISMATCH' ? '人工查验未通过' : isPlan ? '核销司机安排' : g.enabled === true ? '授权/更新' : '撤销',
     at: chinaTime(e.created_at),
   };
 }
