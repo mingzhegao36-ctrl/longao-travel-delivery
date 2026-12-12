@@ -105,7 +105,7 @@ async function assertEditableOccupancy(tx: SqlExecutor, appid: string, kind: Kin
   if (next.capacity < trip.capacity) {
     const route = findItem<Route>(rows, 'routes', trip.routeId);
     const segments = await cloudSegments(tx, appid, trip.id, route.stationIds, trip.capacity);
-    if (segments.some(segment => segment.occupied > next.capacity)) throw new ConflictException('容量不得低于整班已售与锁座合计');
+    if (segments.some(segment => segment.occupied > next.capacity)) throw new ConflictException('容量不得低于最高区间占座数');
   }
 }
 

@@ -13,6 +13,7 @@ import LongaoTools from './LongaoTools';
 import LongaoRules from './LongaoRules';
 import LongaoSchedule from './LongaoSchedule';
 import JourneyCare from './JourneyCare';
+import Partners from './Partners';
 import LongaoContent from './LongaoContent';
 import LongaoSupport from './LongaoSupport';
 
@@ -32,6 +33,7 @@ export default function LongaoBusiness() {
     {page === 'rules' && <LongaoRules />}
     {page === 'batch-schedules' && <LongaoSchedule />}
     {page === 'journey-care' && <JourneyCare />}
+    {page === 'partners' && <Partners key={me?.principal.staffId} />}
     {page === 'content' && <LongaoContent />}
     {page === 'support' && <LongaoSupport />}
     {['drivers', 'security', 'system'].includes(page) && <LongaoTools key={page} page={page} />}

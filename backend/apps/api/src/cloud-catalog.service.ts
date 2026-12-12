@@ -29,7 +29,7 @@ type SettingsRow = { kind: 'sale-settings'; body: SaleSettings };
 
 function inCatalog<T>(rows: (CatalogRow | SettingsRow)[], work: (items: CatalogRow[]) => T): T {
   const row = rows.find((entry): entry is SettingsRow => entry.kind === 'sale-settings');
-  const settings = row ? validatedSettings(row.body) : ticketSaleSettings();
+  const settings = row ? validatedSettings(row.body, true) : ticketSaleSettings();
   return withSaleSettings(settings, () => work(rows.filter((entry): entry is CatalogRow => catalogKinds.includes(entry.kind as Kind))));
 }
 

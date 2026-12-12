@@ -4,6 +4,7 @@ import { config, fail, type AdminRequest } from './admin-http.js';
 import { session } from './admin-session.js';
 import { allowed } from './admin-business-policy.js';
 import { AdminBusinessErrors } from './admin-business-errors.js';
+import { driverRoster } from './driver-roster.js';
 import { loadCloudIdentities, qualifiedDriverChoices } from './cloud-checkin-identity.js';
 import { CloudTicketStore } from './cloud-ticket-store.js';
 import { readOrderOverviewTotals } from './cloud-ticketing-summary-port.js';
@@ -46,6 +47,15 @@ export class AdminOverviewController {
     }
     await session(this.db, req);
     return { ...metrics, generatedAt: new Date().toISOString(), scope: allowed(principal, ['admin.orders.read']) ? 'PLATFORM' : 'AUTHORIZED_TRIPS' };
+  }
+
+  @Get('drivers/roster')
+  @Header('Cache-Control', 'no-store')
+  async roster(@Req() req: AdminRequest) {
+    if (!allowed((await session(this.db, req)).principal, ['admin.checkin.configure'])) fail(403, 'PERMISSION_DENIED');
+    const items = await driverRoster(this.db, config().appid);
+    await session(this.db, req);
+    return { items };
   }
 
   @Get('drivers')

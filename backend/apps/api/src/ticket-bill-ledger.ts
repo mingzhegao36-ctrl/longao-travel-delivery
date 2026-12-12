@@ -64,7 +64,7 @@ export async function readTicketLedger(
           if (!r.executedBy && !r.refundId && !included.has(kind + ':' + key)) continue;
           keep({
             ...base, kind, key, providerId: r.refundId || '', amountFen: r.amountFen,
-            verified: !!r.refundId, day: dayOf(r.providerAcceptedAt), earliestDay: earliest,
+            verified: !!r.refundId, day: dayOf(r.externalSettledAt || r.providerAcceptedAt), earliestDay: earliest,
             latestDay: r.refundId ? dayOf(Number(row.updated_ms)) : undefined,
           });
         }

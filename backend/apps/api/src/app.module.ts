@@ -5,6 +5,7 @@ import { CheckinRehearsalController } from './checkin-rehearsal.controller.js';
 import { CheckinRehearsalService } from './checkin-rehearsal.service.js';
 import { AdminSupportController, CloudSupportController } from './cloud-support.controller.js';
 import { CloudContentService } from './cloud-content.service.js';
+import { AdminPartnersController } from './admin-partners.controller.js';
 import { AdminContentController } from './admin-content.controller.js';
 import { AdminOverviewController } from './admin-overview.controller.js';
 import { AdminFleetController } from './admin-fleet.controller.js';
@@ -87,7 +88,9 @@ import { LocalRefundGateway } from './refund-gateway.js';
 import { TicketCorrectionsService } from './ticket-corrections.service.js';
 import { TicketCorrectionsController } from './ticket-corrections.controller.js';
 @Module({
-  controllers: [AdminSupportController, CloudSupportController,AdminContentController,
+  controllers: [
+    AdminPartnersController,
+    AdminSupportController, CloudSupportController,AdminContentController,
     CheckinRehearsalController,
     AdminOverviewController, AdminFleetController,
     AdminUsersController,

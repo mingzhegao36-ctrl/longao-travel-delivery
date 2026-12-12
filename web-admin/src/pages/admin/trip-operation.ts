@@ -1,12 +1,29 @@
 import type { Route, Trip } from '@/lib/longao/types';
 
-export function tripSaleState(t: Trip, route?: Route, cutoffMinutes = 0, now = Date.now()) {
+export function peakOccupancy(trip: Trip) {
+  return trip.segments?.length ? Math.max(...trip.segments.map(s => s.occupied)) : undefined;
+}
+
+export function tripSaleState(t: Trip, route?: Route, cutoffMinutes = 5, now = Date.now()) {
   if (t.cancelledAt || t.suspension) return '已取消';
   const last = t.stopTimes?.at(-2)?.departureAt ?? t.departureAt;
   if (Date.parse(last) - cutoffMinutes * 60000 <= now) return '已截售';
   if (!route?.enabled || route.publicBookingEnabled === false || route.hiddenFromPublic || route.salesPaused) return '线路下架';
   if (t.salesPaused || !t.enabled) return '已停售';
-  return t.segments?.[0]?.remaining === 0 ? '已售罄' : '可售';
+  const ids = t.routePlan?.stationIds ?? route.stationIds;
+  const fares = t.routePlan?.intervalFares ?? route.intervalFares;
+  if (!ids || !fares) return t.segments?.every(s => s.remaining === 0) ? '已售罄' : '可售';
+  let open = false;
+  for (const fare of fares) {
+    const from = ids.indexOf(fare.fromId);
+    const to = ids.indexOf(fare.toId);
+    if (fare.fareFen <= 0 || from < 0 || to <= from) continue;
+    const departure = t.stopTimes?.[from]?.departureAt;
+    if (!departure || Date.parse(departure) - cutoffMinutes * 60000 <= now) continue;
+    open = true;
+    if (!t.segments || t.segments.slice(from, to).every(s => s.remaining > 0)) return '可售';
+  }
+  return open ? '已售罄' : '已截售';
 }
 
 export function shiftedStops(trip: Trip, time: string) {

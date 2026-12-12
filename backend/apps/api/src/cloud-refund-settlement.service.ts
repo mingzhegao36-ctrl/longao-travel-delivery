@@ -1,3 +1,6 @@
+import { requireRefundBudget } from './cloud-refund-budget.js';
+import { readFeeEvidence, verifyFeeEvidence } from './cloud-fee-return.js';
+import { reconcileFeeLedger } from './cloud-fee-return-policy.js';
 import { readVisibleRefunds } from './cloud-refund-reader.js';
 import { checkedPayment, prepareSelfRefund } from './cloud-self-refund.js';
 import { ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
@@ -12,7 +15,7 @@ import { isWebRefundOwner, refundExecutor, refundStaffCandidate } from './staff-
 import type { AdminRequest } from './admin-http.js';
 import { attemptNumber, checkReplacement, receipt, refundView, replaceAttempt } from './cloud-refund-attempts.js';
 import { acceptsPayment, coordinated, settleClaims } from './cloud-refund-claims.js';
-import { syncSuspensionRefunds } from './cloud-trip-suspension-orders.js';
+import { orderRefunds, syncSuspensionRefunds } from './cloud-trip-suspension-orders.js';
 import { audit } from './admin-session.js';
 
 @Injectable()
@@ -58,6 +61,12 @@ export class CloudRefundSettlementService {
       const result = await this.queryOriginal(before);
       if (result !== (replace ? 'CLOSED' : 'MISSING')) return refundView(await this.find(id));
     }
+    let evidence: Awaited<ReturnType<typeof readFeeEvidence>> | undefined;
+    if (before.kind === 'ADMIN_FEE_RETURN' && (resume || before.state === 'APPROVED')) {
+      if (!req) throw new ConflictException('请在退款管理中核对手续费补退');
+      await this.store.readOrder(before.orderId, undefined, ctx => refundExecutor(ctx, p, before, Boolean(resume), req));
+      evidence = await readFeeEvidence(this.store, before.orderId, this.gateway);
+    }
     const prepared = await this.store.transaction(before.orderId, undefined, async ctx => {
       const r = await this.store.refund(ctx, id);
       const { actor, principal, ownerConfirmed, testSelfExecution } = await refundExecutor(ctx, p, r, Boolean(resume), req);
@@ -73,6 +82,12 @@ export class CloudRefundSettlementService {
       if (!r.kind && ctx.tripSuspended && !resume) throw new ConflictException('班次已停运，请核对全额退款');
       if (!r.kind && !await coordinated(this.store, ctx)) throw new ConflictException('剩余儿童陪同不足');
       const payment = await checkedPayment(this.store, this.gateway, ctx, r);
+      if (r.kind === 'ADMIN_FEE_RETURN') {
+        if (!evidence) throw new ConflictException('请核对微信退款记录');
+        await requireRefundBudget(this.store, ctx, r.amountFen, r.id);
+        verifyFeeEvidence(payment, evidence);
+        reconcileFeeLedger(evidence.rows, await orderRefunds(this.store, ctx), r);
+      }
       if (replace) replaceAttempt(r, actor, replacementReason);
       r.state = 'PROCESSING';
       r.lastSubmittedAt = Date.now();

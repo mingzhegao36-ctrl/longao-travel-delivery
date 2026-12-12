@@ -1,6 +1,6 @@
 import {
   Activity, BadgeCheck, BusFront, CalendarDays, CalendarRange, FileText,
-  Headset, House, LayoutDashboard, MapPin, MessagesSquare, Route, Settings2, ShieldCheck,
+  Handshake, Headset, House, LayoutDashboard, MapPin, MessagesSquare, Route, Settings2, ShieldCheck,
   Ticket, UsersRound, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -10,7 +10,7 @@ const adminPageIcons: Record<string, LucideIcon> = {
   overview: LayoutDashboard, orders: Ticket, refunds: Wallet, users: UsersRound, 'mini-home': House,
   schedules: CalendarDays, 'batch-schedules': CalendarRange, routes: Route, buses: BusFront,
   drivers: BadgeCheck, stations: MapPin, rules: Settings2, content: FileText, support: MessagesSquare,
-  'journey-care': Headset, security: ShieldCheck, system: Activity,
+  partners: Handshake, 'journey-care': Headset, security: ShieldCheck, system: Activity,
 };
 export function AdminPageIcon({ page }: { page: string }) {
   const Icon = adminPageIcons[page];

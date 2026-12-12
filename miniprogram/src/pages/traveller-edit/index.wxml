@@ -138,7 +138,7 @@
     >
       同意保存乘车人资料
     </button>
-    <view class="child-note">儿童半价：0–3周岁（含3周岁生日），票价为成人的50%。</view>
+    <view class="child-note">按乘车日计算，未满3周岁半价，满3周岁全价。</view>
     <view wx:if="{{form.documentType === 'PASSPORT'}}" class="verification-note">护照未联网核验，保存不代表核验通过。</view>
   </block>
 </view>

@@ -20,7 +20,7 @@ export function ticketMoneyProof(db:DatabaseSync,facts:LinkFacts,payments:any[])
   const sources=new Map<string,number>([[o.paymentId,line.unitFareFen]]);
   for(const [i,c]of chain.entries()){
    const b=c.body,m=b.money;let next;
-   try{next=passengerFare(b.proposed.birthDate,o.pricing.rideDate,o.pricing.adultFareFen);next.unitFareFen=Math.max(0,next.unitFareFen-(line.discountFen||0));}catch{add(c.id);continue;}
+   try{next=passengerFare(b.proposed.birthDate,o.pricing.rideDate,o.pricing.adultFareFen,o.pricing.ruleVersion);next.unitFareFen=Math.max(0,next.unitFareFen-(line.discountFen||0));}catch{add(c.id);continue;}
    const difference=next.unitFareFen-fare;
    if(b.id!==c.id||b.orderId!==t.order_id||c.order_id!==t.order_id||b.ticketId!==t.id||b.state!=='APPLIED'||b.ticketVersion!==i||!b.samePerson||!b.reviewedBy||!b.evidenceSummary||factHash(b.before)!==factHash(previous)||b.proposed.id!==t.passenger_id||b.differenceFen!==difference||b.newFareFen!==next.unitFareFen||!Number.isFinite(Date.parse(b.appliedAt)))add(c.id);
    if(difference>0){

@@ -39,7 +39,7 @@ export function checkSelfRefund(db: DatabaseSync, r: BusRefund, order: BusOrder)
   if (!r.lines.length || r.lines.reduce((sum, line) => sum + line.refundFen, 0) !== r.amountFen
     || r.lines.some(line => {
       const cost = refundCost(line.paidFen, line.rate);
-      return line.rate !== refundRate(order.selection.originDepartureAt, Date.parse(line.appliedAt), 'PASSENGER')
+      return line.rate !== refundRate(order.selection.departureAt, Date.parse(line.appliedAt), 'PASSENGER')
         || line.refundFen !== cost.refundFen || line.feeFen !== cost.feeFen;
     })) throw new ConflictException('原票款明细待核对');
 }

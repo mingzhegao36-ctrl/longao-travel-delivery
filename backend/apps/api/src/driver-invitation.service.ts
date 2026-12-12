@@ -41,6 +41,10 @@ export class DriverInvitationService {
     return principal;
   }
 
+  async authorizeManagement(req: AdminRequest) {
+    await this.admin(this.db, req, true);
+  }
+
   async carriers(req: AdminRequest) {
     await this.admin(this.db, req);
     const accounts = await loadCloudIdentities(this.db, config().appid);

@@ -1,5 +1,6 @@
 import { localPreview } from './session';
 import { type Station } from './catalog';
+export { partnerSource } from './partner';
 export interface Selection {
   bookingAccess?: 'PUBLIC' | 'TEST_ONLY' | 'CLOSED';
   dataMode?: string;
@@ -47,8 +48,8 @@ export function intermediateRefundNotice(selection: Selection, serverTime?: stri
   const origin = Date.parse(selection.originDepartureAt || '');
   const departure = Date.parse(selection.departureAt);
   if (!Number.isFinite(origin) || !(departure > origin)) return '';
-  if (Date.parse(serverTime || '') >= origin) return '整班已始发，这张中途车票不支持普通退票。';
-  return '中途车票仅可在整班始发前申请普通退票。始发时间为北京时间 ' + chinaTime(selection.originDepartureAt!) + '。';
+  if (Date.parse(serverTime || '') >= departure) return '上车站已发车，不再受理退票。';
+  return '可在上车站发车前全额退票。上车站发车时间为北京时间 ' + chinaTime(selection.departureAt) + '。';
 }
 export interface BusOrder {
   aftersalesEnabled?: boolean;
@@ -196,6 +197,7 @@ export interface BookingParams {
   toId: string;
 }
 export interface Pending extends BookingParams {
+  partnerScene?: string;
   rejected?: boolean;
   requestKey: string;
 }

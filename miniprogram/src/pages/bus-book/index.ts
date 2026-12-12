@@ -7,7 +7,7 @@ import { ApiError, localPreview, message, request, token, type Profile } from '.
 import { price, bookingNotice, canBookRoute } from '../../utils/catalog';
 import { documentLabel, type Traveller } from '../../utils/travellers';
 import {
-  bookingUrl, withBookingKey, clearPending, intermediateRefundNotice, newRequestKey, readPending, selectionQuery, writePending,
+  partnerSource, bookingUrl, withBookingKey, clearPending, intermediateRefundNotice, newRequestKey, readPending, selectionQuery, writePending,
   type BookingParams, type BusOrder, type Selection, type Pricing,
 } from '../../utils/bus-orders';
 Page({
@@ -251,9 +251,10 @@ Page({
     const pending = { ...this._params, requestKey };
     this.setData({ busy: true, submitError: '' });
     try {
-      // Only ids and the retry key are saved locally, never passenger or contact data.
-      writePending(profile.id, pending);
+      const source = partnerSource(readPending(profile.id), requestKey);
+      writePending(profile.id, { ...pending, ...source });
       const order = await request<BusOrder>('/orders/bus', 'POST', {
+        ...source,
         ...this._params, requestKey, selectionVersion: selection.selectionVersion, passengerRefs, contact,
         ...(this.data.quote.manualPassengerIds?.length ? { acknowledgedManualIds: this.data.quote.manualPassengerIds } : {}),
         acknowledged: true, ...(this.data.couponClaimId ? { couponClaimId: this.data.couponClaimId } : {}),

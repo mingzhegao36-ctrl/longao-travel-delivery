@@ -26,7 +26,7 @@
   <view wx:if="{{!detail && selection.tripSuspended && board.user}}" class="notice">班次已停运，将统一原路退款。请查看下方进度。</view>
   <view wx:if="{{!detail && selection && !selection.tripSuspended && board.user && selection.tickets.length}}" class="panel">
     <view class="panel-title">{{selection.routeName}}</view>
-    <view>整班始发：{{origin}}（北京时间）</view>
+    <view>上车站发车：{{origin}}（北京时间）</view>
     <button class="refund-disclosure" bindtap="toggleSection" data-section="rulesExpanded">
       退票规则
       <text>{{rulesExpanded ? '收起' : '查看'}}</text>
@@ -34,7 +34,7 @@
     <view wx:if="{{rulesExpanded}}" class="refund-rules">
       <button class="quiet-link" bindtap="showRefundRules">查看完整退改与窗口办理说明</button>
       <view class="small-note">{{refundSummary}}</view>
-      <view class="small-note">手续费按每张票实付计算，逐票四舍五入到分后合计；提交时重新核价。</view>
+      <view class="small-note">按所选车票实付可退余额原路退回，提交时重新核对。</view>
       <view class="small-note">补退其他乘客须刷新后另行申请，按新申请受理时间计费；原申请时间和费率不变。</view>
     </view>
     <checkbox-group bindchange="choose">

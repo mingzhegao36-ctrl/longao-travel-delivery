@@ -54,6 +54,7 @@ export interface Selection {
   tripSuspended?: boolean;
   routeName: string;
   originDepartureAt: string;
+  departureAt: string;
   tickets: {id: string; nameMasked: string; paidFen: number; available: boolean; checked?: boolean; state: string}[];
 }
 export interface Quote {

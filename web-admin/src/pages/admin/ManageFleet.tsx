@@ -18,7 +18,7 @@ interface Vehicle {
   blocks: { startAt: string; endAt: string; reason: string }[];
 }
 interface History { sequence: string; at: string; vehicle: Vehicle }
-interface Pending { key: string; body: { id?: string; item: Vehicle; reason: string } }
+interface Pending { key: string; body: { remove?: true; id?: string; item: Vehicle; reason: string } }
 const fresh = (): Vehicle => ({ version: 0, plate: '', name: '', seats: 30, mileage: 0, enabled: true, notes: '', blocks: [] });
 const localTime = (iso: string) => iso ? new Date(Date.parse(iso) + 28800000).toISOString().slice(0, 16) : '';
 
@@ -52,17 +52,31 @@ export default function ManageFleet() {
       if (!clearPending(entry)) return;
       setForm(undefined);
       await load();
-      setMessage({ tone: 'info', text: '车辆已保存，排班约束同步生效。' });
+      setMessage({ tone: 'info', text: entry.body.remove ? '车辆已删除，历史班次和维护记录已保留。' : '车辆已保存，排班约束同步生效。' });
     } catch (err) {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408) clearPending(entry);
       throw err;
     }
+  }
+  function manage(row: Vehicle, remove: boolean) {
+    const reason = remove ? '删除车辆' : row.enabled ? '停用车辆' : '启用车辆';
+    const note = remove ? '车辆将从车队列表移除，历史班次与维护记录保留。' : '车辆档案将保留。';
+    if (!confirm(reason + '「' + row.plate + '」？' + note)) return;
+    const entry: Pending = { key: crypto.randomUUID(), body: {
+      id: row.id, reason, item: { ...row, enabled: remove ? false : !row.enabled },
+      ...(remove ? { remove: true } : {}),
+    } };
+    void run(async () => {
+      persist(entry);
+      await submit(entry);
+    });
   }
   function change(value: Partial<Vehicle>) { setForm(old => ({ ...old, ...value })); }
   async function showHistory(id: string, before = '') {
     const value = await api.request<{ items: History[]; next: string | null }>('/admin/fleet/' + id + '/history?' + new URLSearchParams({ ...(before ? { before } : {}) }));
     setHistory(old => ({ id, items: before && old?.id === id ? [...old.items, ...value.items] : value.items, next: value.next }));
   }
+  const visible = rows.filter(row => (row.name + row.plate).toUpperCase().includes(filter.trim().toUpperCase()));
   const recoveryActions = pending && <div className="mt-3 flex flex-wrap gap-3">
         <button type="button" className={secondaryButton} disabled={busy} onClick={() => void run(async () => {
           try {
@@ -75,7 +89,7 @@ export default function ManageFleet() {
           if (!clearPending(pending)) return;
           setForm(undefined);
           await load();
-          setMessage({ tone: 'info', text: '已找回原保存结果。' });
+          setMessage({ tone: 'info', text: '已核对原操作结果。' });
         })}>核对并恢复原保存</button>
         <button type="button" className={secondaryButton} disabled={busy} onClick={() => {
           clearPending();
@@ -93,17 +107,21 @@ export default function ManageFleet() {
     </div>
     {message && <StatusBanner tone={message.tone} className="mb-5">{message.text}</StatusBanner>}
     {pending && <div className={panel + ' mb-5'}>
-      <p>上次车辆保存结果待核对。放弃核对将解锁操作并刷新车辆列表。</p>
+      <p>上次车辆操作结果待核对。放弃核对将解锁操作并刷新车辆列表。</p>
       {recoveryActions}
     </div>}
-    <BusinessTable headings={['车辆 / 车牌', '座位', '里程', '状态', '保养时段', '操作']} empty={!rows.length ? '暂无车辆档案，可按现有班次车牌登记。' : undefined}>
-      {rows.filter(row => (row.name + row.plate).includes(filter)).map(row => <tr key={row.id}>
+    <BusinessTable headings={['车辆 / 车牌', '座位', '里程', '状态', '保养时段', '操作']} empty={!rows.length ? '暂无车辆档案，可按现有班次车牌登记。' : !visible.length ? '没有匹配的车辆，请调整搜索条件。' : undefined}>
+      {visible.map(row => <tr key={row.id}>
         <td><strong className="whitespace-nowrap font-mono font-semibold">{row.plate}</strong><small className="mt-1 block">{row.name}</small></td>
         <td className="whitespace-nowrap tabular-nums">{row.seats} 座</td><td className="whitespace-nowrap tabular-nums">{row.mileage.toLocaleString()} km</td>
         <td><StatusBadge tone={row.enabled ? 'ok' : 'neutral'} dot>{row.enabled ? '启用' : '停用'}</StatusBadge></td><td className="whitespace-nowrap tabular-nums">{row.blocks.length} 段</td>
         <td className="whitespace-nowrap"><div className="flex gap-1">
           <button className={actionLinkButton} disabled={busy || !!pending} onClick={() => { setForm(structuredClone(row)); setReason('更新车辆资料'); }}>维护</button>
           <button className={actionLinkButton} disabled={busy} onClick={() => void run(() => showHistory(row.id))}>历史记录</button>
+          <button className={actionLinkButton} disabled={busy || !!pending}
+            onClick={() => manage(row, false)}>{row.enabled ? '停用' : '启用'}</button>
+          <button className={actionLinkButton + ' text-error'} disabled={busy || !!pending}
+            onClick={() => manage(row, true)}>删除</button>
         </div></td>
       </tr>)}
     </BusinessTable>

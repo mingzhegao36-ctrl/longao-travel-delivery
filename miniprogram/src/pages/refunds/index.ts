@@ -81,7 +81,7 @@ Page({
         const selection = await request<Selection>(`/refunds/orders/${encodeURIComponent(this.orderId)}`);
         if (epoch === this.epoch && session === token()) {
           this.setData({
-            selection, origin: chinaTime(selection.originDepartureAt),
+            selection, origin: selection.departureAt ? chinaTime(selection.departureAt) : '以原票为准',
             ...refundHistoryPage(selection, boardData.rows, false, chinaTime),
           });
           if (!localPreview() && board.mode === 'WECHAT_PAY' && !this.data.pending && !this.data.pendingChange
@@ -149,7 +149,7 @@ Page({
     const r=this.data.detail;if(this.data.busy||this.data.pending||this.data.pendingChange||!this.data.board?.user||!r||!['PENDING','COORDINATION'].includes(r.state))return;
     const epoch=++this.epoch,session=token();this.setData({busy:true,error:''});
     try{
-      const answer=await wx.showModal({title:'撤回退票申请',content:'撤回整笔申请后不再退款，座位保留。重新申请须按新的受理时间计费，始发后不能重提。确认撤回？',confirmText:'确认撤回'});
+      const answer=await wx.showModal({title:'撤回退票申请',content:'撤回整笔申请后不再退款，座位保留。上车站发车后不能重新申请。确认撤回？',confirmText:'确认撤回'});
       if(epoch!==this.epoch||session!==token()||!answer.confirm)return;
       const result=await request<Refund>(`/refunds/${encodeURIComponent(r.id)}/withdraw`,'POST',{version:r.version});
       if(epoch!==this.epoch||session!==token())return;
@@ -166,7 +166,7 @@ Page({
     if(this.data.busy||this.data.pending||this.data.pendingChange||!board?.user||!r||!['PENDING','COORDINATION'].includes(r.state)||!ticketIds.length||ticketIds.length>=r.lines.length)return;
     const epoch=++this.epoch,session=token();this.setData({busy:true,error:''});
     try{
-      const answer=await wx.showModal({title:'撤回所选乘客退票',content:`仅撤回选中的 ${ticketIds.length} 张票，其余票继续退票并保留原费率。撤回的票保留座位；以后重提按新时间计费。确认？`,confirmText:'确认撤回'});
+      const answer=await wx.showModal({title:'撤回所选乘客退票',content:`仅撤回选中的 ${ticketIds.length} 张票，其余票继续退票并保留原费率。撤回的票保留座位；上车站发车后不能重提。确认？`,confirmText:'确认撤回'});
       if(epoch!==this.epoch||session!==token()||!answer.confirm)return;
       const pendingChange={requestKey:newRequestKey(),refundId:r.id};wx.setStorageSync(changeStorage(board.actorId),pendingChange);this.setData({pendingChange});
       const result=await request<Refund>(`/refunds/${encodeURIComponent(r.id)}/withdraw-tickets`,'POST',{version:r.version,ticketIds,requestKey:pendingChange.requestKey});

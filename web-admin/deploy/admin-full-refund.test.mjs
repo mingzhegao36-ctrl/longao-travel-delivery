@@ -60,7 +60,9 @@ function setup(canWaiveRefundFee = true, options = {}) {
     '@/components/BusinessUI': { BusinessTable: 'table' },
   };
   const exports = {};
-  vm.runInNewContext(code, { exports, require: name => {
+  let scheduled;
+  const window = { setTimeout(fn) { scheduled = fn; return fn; }, clearTimeout(fn) { if (scheduled === fn) scheduled = undefined; } };
+  vm.runInNewContext(code, { window, exports, require: name => {
     assert.ok(modules[name], name);
     return modules[name];
   }, crypto: { randomUUID: () => 'stable-request-key' }, sessionStorage: {
@@ -86,13 +88,40 @@ function setup(canWaiveRefundFee = true, options = {}) {
     await new Promise(resolve => setImmediate(resolve));
   }
   function reason(value) { all().find(node => node.type === 'input' && node.props.maxLength === 200).props.onChange({ target: { value } }); }
-  return { all, text, button, click, reason, calls, storage };
+  async function settleQuote() {
+    render();
+    const invoke = scheduled;
+    scheduled = undefined;
+    invoke?.();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  return { all, text, button, click, reason, calls, storage, settleQuote };
 }
+
+test('a late quote cannot overwrite the new passenger selection', async () => {
+  let finish;
+  const ui = setup(true, {
+    request: async (_, __, body) => {
+      if (body.ticketIds.length === 5) await new Promise(resolve => { finish = resolve; });
+    },
+  });
+  await ui.settleQuote();
+  assert.equal(typeof finish, 'function');
+  ui.all().find(node => node.props?.type === 'checkbox').props.onChange({ target: { checked: false } });
+  await ui.settleQuote();
+  const total = () => ui.text(ui.all().find(node => node.type === 'p' && ui.text(node).includes('合计应退')));
+  assert.match(total(), /120\.00/);
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(total(), /120\.00/);
+  assert.equal(ui.calls.length, 2);
+  assert.ok(ui.button('全款退款（免手续费）').props.disabled);
+});
 
 for (const count of [1, 3, 5]) {
   test(`Web selects ${count} tickets and requires a reason and second confirmation`, async () => {
     const ui = setup();
-    assert.equal(ui.button('试算退票金额').props.disabled, true);
+    assert.equal(ui.button('确认金额并提交退票申请'), undefined);
     assert.equal(ui.all().filter(node => node.type === 'input' && node.props.type === 'checkbox'
       && node.props.checked).length, 5);
     await ui.click('取消全选');
@@ -102,9 +131,9 @@ for (const count of [1, 3, 5]) {
         .props.onChange({ target: { checked: true } });
     }
     assert.equal(ui.all().filter(node => node.type === 'input' && node.props.type === 'checkbox').length, 5);
-    assert.equal(ui.button('试算退票金额').props.disabled, true);
+    assert.equal(ui.button('确认金额并提交退票申请'), undefined);
     ui.reason('协商免手续费');
-    await ui.click('试算退票金额');
+    await ui.settleQuote();
     assert.equal(ui.calls[0].body.ticketIds.length, count);
     assert.equal(ui.calls[0].body.feePolicy, 'ADMIN_FULL');
     assert.equal(ui.button('确认金额并提交退票申请'), undefined);
@@ -124,11 +153,11 @@ test('changing selection or reason clears the prior amount confirmation', async 
   const ui = setup();
   await ui.click('全选可退票');
   ui.reason('原原因');
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   await ui.click('全款退款（免手续费）');
   ui.reason('新原因');
   assert.equal(ui.button('确认金额并提交退票申请'), undefined);
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   await ui.click('全款退款（免手续费）');
   await ui.click('取消全选');
   assert.equal(ui.button('确认金额并提交退票申请'), undefined);
@@ -138,7 +167,7 @@ test('staff without the waiver capability quotes the standard policy', async () 
   const ui = setup(false);
   await ui.click('全选可退票');
   ui.reason('普通申请');
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   assert.equal(ui.calls[0].body.feePolicy, 'STANDARD');
 });
 
@@ -161,7 +190,7 @@ test('unknown application survives remount; queries original request even when o
   } });
   await ui.click('全选可退票');
   ui.reason('协商免手续费');
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   await ui.click('全款退款（免手续费）');
   await ui.click('确认金额并提交退票申请');
   assert.ok(ui.button('核对原退票申请'));
@@ -210,10 +239,10 @@ test('custom quote validates decimal input, invalidates edited quotes and persis
   ui.reason('协商金额');
   for (const invalid of ['', '0', '-1', '150.01', '1.234', '1e1']) {
     amount(invalid);
-    assert.equal(ui.button('试算退票金额').props.disabled, true);
+    assert.equal(ui.button('确认金额并提交退票申请'), undefined);
   }
   amount('12.34');
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   assert.equal(ui.calls.at(-1).body.feePolicy, 'ADMIN_CUSTOM');
   assert.equal(ui.calls.at(-1).body.customAmountFen, 1234);
   await ui.click('核对并申请退款');
@@ -223,11 +252,11 @@ test('custom quote validates decimal input, invalidates edited quotes and persis
   assert.equal(confirm(), undefined);
   assert.equal(ui.button('核对并申请退款'), undefined);
   amount('12.34');
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   mode('ADMIN_FULL');
   assert.equal(ui.button('核对并申请退款'), undefined);
   mode('ADMIN_CUSTOM');
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   await ui.click('核对并申请退款');
   await ui.click('确认金额并提交退票申请');
   const body = ui.calls.at(-1).body;
@@ -252,8 +281,8 @@ test('order actions select positive remaining balances and display the compensat
   ui.reason('复核余款');
   const amount = value => ui.all().find(n => n.props.inputMode === 'decimal').props.onChange({ target: { value } });
   amount('20.01');
-  assert.equal(ui.button('试算退票金额').props.disabled, true);
+  assert.equal(ui.button('确认金额并提交退票申请'), undefined);
   amount('20.00');
-  await ui.click('试算退票金额');
+  await ui.settleQuote();
   assert.deepEqual([...ui.calls.at(-1).body.ticketIds], ['a']);
 });

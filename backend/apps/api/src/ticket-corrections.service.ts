@@ -59,7 +59,7 @@ export class TicketCorrectionsService {
  }
  private assess(db:DatabaseSync,order:BusOrder,t:BusTicket,proposed:Traveller){
   const pricing=order.pricing;if(!pricing)throw new ConflictException('原计价快照不完整');
-  const next=passengerFare(proposed.birthDate,pricing.rideDate,pricing.adultFareFen);
+  const next=passengerFare(proposed.birthDate,pricing.rideDate,pricing.adultFareFen,pricing.ruleVersion);
   next.unitFareFen=Math.max(0,next.unitFareFen-(pricing.tickets.find(l=>l.passengerId===t.passengerId)?.discountFen||0));
   const tickets=db.prepare('SELECT body FROM bus_tickets WHERE order_id=?').all(order.id).map(row=>JSON.parse(String(row.body)) as BusTicket);
   for(const other of tickets.filter(x=>x.id!==t.id)){const person=this.current(db,order,other);if(person.documentType===proposed.documentType&&person.documentNumber===proposed.documentNumber)throw new ConflictException('更正后的证件与本订单其他乘客重复');}
@@ -72,7 +72,7 @@ export class TicketCorrectionsService {
    if(q.ticketType==='CHILD_HALF')children++;
    if(q.eligibleCompanion)adults++;
   }
-  return {...next,differenceFen:next.unitFareFen-t.unitFareFen,needsCoordination:children>2*adults};
+  return {...next,differenceFen:next.unitFareFen-t.unitFareFen,needsCoordination:children>0 && adults===0};
  }
  private save(db:DatabaseSync,r:Correction,actor:string,action:string){
   if(['APPLIED','PAYMENT_APPLIED','DIFFERENCE_REFUNDED'].includes(action))ticketNotice(db,r.orderId,'correction:'+r.id+':'+action,action==='DIFFERENCE_REFUNDED'?'纠错退差价已确认':'乘客资料更正已生效',action==='DIFFERENCE_REFUNDED'?'可在纠错记录查看原路退款结果':'请查看当前票券；退差价如仍处理中，到账结果会另行记录');
@@ -110,7 +110,7 @@ export class TicketCorrectionsService {
   r.state='APPLIED';r.appliedAt=new Date().toISOString();t.name=r.proposed.name;t.ticketType=cost.ticketType;t.unitFareFen=cost.unitFareFen;t.eligibleCompanion=cost.eligibleCompanion;t.correctionVersion=r.ticketVersion+1;
   db.prepare('UPDATE bus_tickets SET body=? WHERE id=?').run(JSON.stringify(t),t.id);db.prepare("DELETE FROM ticket_restrictions WHERE ticket_id=? AND kind='CORRECTION_PENDING'").run(t.id);
   const active=db.prepare('SELECT body FROM bus_tickets WHERE order_id=?').all(order.id).map(row=>JSON.parse(String(row.body)) as BusTicket).filter(x=>!db.prepare('SELECT 1 FROM refund_ticket_claims WHERE ticket_id=?').get(x.id));
-  const adults=active.filter(x=>eligibleCompanion(order,x));active.filter(x=>x.ticketType==='CHILD_HALF').forEach((child,i)=>{child.companionId=adults[Math.floor(i/2)].passengerId;db.prepare('UPDATE bus_tickets SET body=? WHERE id=?').run(JSON.stringify(child),child.id);});
+  const adults=active.filter(x=>eligibleCompanion(order,x));active.filter(x=>x.ticketType==='CHILD_HALF').forEach((child,i)=>{child.companionId=adults[i % adults.length].passengerId;db.prepare('UPDATE bus_tickets SET body=? WHERE id=?').run(JSON.stringify(child),child.id);});
  }
  async preparePayment(p:Principal,id:string){const owner=this.actor(p);const r=this.catalog.transaction(db=>{const r=this.read(db,id);if(r.ownerId!==owner)throw new NotFoundException('纠错申请不存在');if(r.state!=='AWAITING_PAYMENT'||r.money?.kind!=='PAYMENT'||Date.now()>=Date.parse(r.deadline))throw new ConflictException('补款已截止或当前不能补款，请查询原结果');const o=this.order(db,r.orderId),t=this.ticket(db,r.orderId,r.ticketId);this.guard(db,o,t,true);if(this.assess(db,o,t,r.proposed).needsCoordination)throw new ConflictException('陪同资格已变化，请联系客服');return r;});await this.reconcile(r.id);return this.detail(p,id);}
  async simulatePay(p:Principal,id:string){await this.preparePayment(p,id);const r=this.catalog.transaction(db=>this.read(db,id));if(r.state==='APPLIED')return this.detail(p,id);if(r.money?.state!=='UNPAID'||!r.money.payment)throw new ConflictException('补款结果待核对，不能重复付款');await this.payments.simulatePay(r.money.payment);await this.reconcile(id);return this.detail(p,id);}

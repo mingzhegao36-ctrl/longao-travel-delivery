@@ -138,7 +138,7 @@ test('route delete restores the original route command across a timeout and look
   const entry = first.props.pending;
   assert.equal(entry.kind, 'routes');
   assert.deepEqual(calls[0].slice(0, 2), ['/admin/catalog/routes/s/delete', 'POST']);
-  assert.equal(entry.reason, '清理无效/测试线路');
+  assert.equal(entry.reason, '管理员删除线路');
   first.ui.unmount();
   const restored = await setup(async (...args) => {
     calls.push(args);

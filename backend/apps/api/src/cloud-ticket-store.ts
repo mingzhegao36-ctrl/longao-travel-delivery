@@ -1,3 +1,4 @@
+import { projectPartnerTicket } from './bus-partners.js';
 import { ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { CloudCatalogService } from './cloud-catalog.service.js';
@@ -119,6 +120,7 @@ export class CloudTicketStore {
     await ctx.tx.query(`INSERT INTO cloud_bus_tickets(appid,id,order_id,passenger_id,state,token_hash,body)
       VALUES($1,$2,$3,$4,$5,$6,$7) ON DUPLICATE KEY UPDATE state=$5,body=$7`,
     [ctx.appid, t.id, t.orderId, t.passengerId, t.state, digest(t.token), this.seal('ticket', ctx.appid, t.id, t)]);
+    await projectPartnerTicket(ctx.tx, ctx.appid, t);
   }
   async refund(ctx: MoneyContext, id: string) {
     const row = (await ctx.tx.query<{ body: string }>(

@@ -15,9 +15,9 @@ export function orderObject(value: unknown) {
   return value as Record<string, unknown>;
 }
 
-export function orderPassengerRefs(value: unknown): PassengerReference[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 9) {
-    throw new BadRequestException('每笔订单请选择 1 至 9 位乘客');
+export function orderPassengerRefs(value: unknown, replay = false): PassengerReference[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > (replay ? 9 : 5)) {
+    throw new BadRequestException('每笔订单请选择 1 至 5 位乘客');
   }
   const references = value.map(item => {
     const passenger = orderObject(item);

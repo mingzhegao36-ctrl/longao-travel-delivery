@@ -211,7 +211,7 @@ export async function validateCloudTicketInContext(store: CloudTicketStore, tx: 
   await store.reservations(ctx, 'SOLD', activeSeats);
   if (ticket.ticketType === 'CHILD_HALF') {
     const avail = tickets.filter(t => !['REFUND_PENDING', 'REFUNDED'].includes(t.state));
-    if (avail.filter(t => t.ticketType === 'CHILD_HALF').length > avail.filter(t => t.eligibleCompanion).length * 2) {
+    if (avail.some(t => t.ticketType === 'CHILD_HALF') && !avail.some(t => t.eligibleCompanion)) {
       throw new ConflictException('陪同成人正在退票或人数不足，暂不可核销儿童票');
     }
   }

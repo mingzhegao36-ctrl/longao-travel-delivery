@@ -1,3 +1,5 @@
+import { DatabaseService } from './database.service.js';
+import { partnerEnabled, validScene } from './bus-partners.js';
 import { Body, Controller, ForbiddenException, Get, Header, Headers, Inject, Param, Post, Query } from '@nestjs/common';
 import { AuthService, demoEnabled } from './auth.service.js';
 import { BusOrdersService } from './bus-orders.service.js';
@@ -5,7 +7,22 @@ import { CloudBusOrdersService } from './cloud-bus-orders.service.js';
 
 @Controller('orders/bus')
 export class BusOrdersController {
-  constructor(@Inject(AuthService) private readonly auth: AuthService, @Inject(BusOrdersService) private readonly local: BusOrdersService, @Inject(CloudBusOrdersService) private readonly cloud: CloudBusOrdersService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(AuthService) private readonly auth: AuthService, @Inject(BusOrdersService) private readonly local: BusOrdersService, @Inject(CloudBusOrdersService) private readonly cloud: CloudBusOrdersService) {}
+  @Post('partner-scan')
+  @Header('Cache-Control', 'no-store')
+  async scan(@Headers('authorization') header: string | undefined, @Body('scene') scene: unknown) {
+    await this.user(header);
+    if (!demoEnabled() && partnerEnabled() && validScene(scene)) {
+      await this.db.query(
+        'UPDATE bus_partners SET last_scan_ms=$1 WHERE appid=$2 AND scene=$3 AND active=1',
+        [Date.now(), process.env.WECHAT_APP_ID, scene],
+      );
+    }
+    return {};
+  }
+
   private get orders() { return demoEnabled() ? this.local : this.cloud; }
   private async user(header?: string) {
     const p = await this.auth.authenticate(header);

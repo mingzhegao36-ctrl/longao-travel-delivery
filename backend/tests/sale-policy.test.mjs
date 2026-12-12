@@ -10,10 +10,10 @@ const times=(date='2026-11-10')=>ids.map((stationId,i)=>({stationId,arrivalAt:`$
 const fares=[{fromId:'a',toId:'b',fareFen:10000},{fromId:'b',toId:'c',fareFen:4500},{fromId:'a',toId:'c',fareFen:12000}];
 const at=s=>Date.parse(s+'+08:00');
 test('independent intervals, per-stop cutoff before/at boundary, departed origin',()=>{
- assert.equal(sale(ids,times(),fares,'a','c',at('2026-11-10T09:29:59')).fareFen,12000);
- assert.equal(sale(ids,times(),fares,'a','c',at('2026-11-10T09:30:00')),null);
- assert.equal(sale(ids,times(),fares,'b','c',at('2026-11-10T10:29:59')).fareFen,4500);
- assert.equal(sale(ids,times(),fares,'b','c',at('2026-11-10T10:30:00')),null);
+ assert.equal(sale(ids,times(),fares,'a','c',at('2026-11-10T09:54:59')).fareFen,12000);
+ assert.equal(sale(ids,times(),fares,'a','c',at('2026-11-10T09:55:00')),null);
+ assert.equal(sale(ids,times(),fares,'b','c',at('2026-11-10T10:54:59')).fareFen,4500);
+ assert.equal(sale(ids,times(),fares,'b','c',at('2026-11-10T10:55:00')),null);
  assert.equal(sale(ids,times(),fares,'c','a',at('2026-11-10T08:00:00')),null);
  assert.equal(sale(ids,undefined,fares,'a','c',at('2026-11-10T08:00:00')),null);
 });

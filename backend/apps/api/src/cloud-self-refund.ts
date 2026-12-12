@@ -52,7 +52,7 @@ export async function prepareSelfRefund(store: CloudTicketStore, gateway: CloudW
       && !r.lines.some(l => l.ticketId === t.id))) throw new ConflictException('订单存在其他售后');
     for (const line of r.lines) {
       const cost = refundCost(line.paidFen, line.rate);
-      if (line.rate !== refundRate(ctx.order.selection.originDepartureAt, Date.parse(line.appliedAt), 'PASSENGER')
+      if (line.rate !== refundRate(ctx.order.selection.departureAt, Date.parse(line.appliedAt), 'PASSENGER')
         || line.refundFen !== cost.refundFen || line.feeFen !== cost.feeFen) throw new ConflictException('票款明细待核对');
     }
     totalFen = (await checkedPayment(store, gateway, ctx, r)).amountFen;

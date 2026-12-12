@@ -69,6 +69,7 @@ export class WechatOpenApi {
     scene: string;
     envVersion: 'release' | 'trial' | 'develop';
     checkPath: boolean;
+    acceptJpeg?: boolean;
   }): Promise<Buffer> {
     const token = await this.token();
     let response: Response;
@@ -122,8 +123,9 @@ export class WechatOpenApi {
     }
     if (data !== undefined || !bytes.length) throw new WechatOpenApiError('WXACODE', 'PROTOCOL');
     const png = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    if (!png && contentType !== 'image/png') throw new WechatOpenApiError('WXACODE', 'PROTOCOL');
+    const jpeg = bytes.length > 5 && bytes.readUIntBE(0, 3) === 0xffd8ff
+      && bytes.readUInt16BE(bytes.length - 2) === 0xffd9;
+    if (!png && !(input.acceptJpeg && jpeg)) throw new WechatOpenApiError('WXACODE', 'PROTOCOL');
     return bytes;
   }
 

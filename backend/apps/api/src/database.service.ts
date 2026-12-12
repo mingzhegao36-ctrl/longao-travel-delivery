@@ -128,6 +128,15 @@ export class DatabaseService implements OnModuleDestroy, SqlExecutor {
         await this.query('SELECT appid,owner_id,request_id,kind,result,consumed_by,expires_ms FROM cloud_subscription_consents LIMIT 0');
         await this.query('SELECT appid,id,owner_id,kind,event_id,state,body,error_code FROM cloud_subscription_outbox LIMIT 0');
       }
+      if (process.env.BUS_PARTNERS_ENABLED === 'true') {
+        if (this.dialect !== 'mysql' || process.env.BUS_ORDER_STORE !== 'mysql') return 'not_configured';
+        await this.query('SELECT appid,id,scene,active,rule_kind,rule_value,version,last_scan_ms FROM bus_partners LIMIT 0');
+        await this.query('SELECT appid,order_id,partner_id,rule_kind,rule_value FROM bus_partner_orders LIMIT 0');
+        await this.query(
+          `SELECT appid,order_id,ticket_id,ticket_state,paid_fen,commission_fen,original_paid_fen,
+           original_commission_fen,settled_fen,recovered_fen,version FROM bus_partner_tickets LIMIT 0`,
+        );
+      }
       if (process.env.CLOUD_TICKETING_ENABLED === 'true') {
         if (this.dialect !== 'mysql' || process.env.BUS_ORDER_STORE !== 'mysql') return 'not_configured';
         await this.query('SELECT appid,order_id,trade_no,state,body FROM cloud_bus_payments LIMIT 0');

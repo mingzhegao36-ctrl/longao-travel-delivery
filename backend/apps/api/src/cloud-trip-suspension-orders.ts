@@ -105,6 +105,7 @@ export async function suspendOrder(store: CloudTicketStore, ctx: MoneyContext, d
   }
   if (ctx.order.status === 'PAID') {
     for (const refund of await orderRefunds(store, ctx)) {
+      if (refund.kind === 'ADMIN_FEE_RETURN') continue;
       if (!['PENDING', 'COORDINATION', 'APPROVED'].includes(refund.state) || refund.executedBy) continue;
       refund.state = 'WITHDRAWN';
       refund.version += 1;

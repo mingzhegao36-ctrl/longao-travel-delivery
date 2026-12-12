@@ -11,7 +11,9 @@ export default function OrderActions({ detail, refresh }: { detail: OrderDetail;
   const available = detail.tickets.filter(ticket => ticket.state === 'ISSUED' && (ticket.refundableFen ?? ticket.unitFareFen) > 0);
   const [selection, setTickets] = useState<string[]>(() => detail.canWaiveRefundFee
     ? available.map(ticket => ticket.id) : []);
-  const [quote, setQuote] = useState<RefundQuote>();
+  const [priced, setQuote] = useState<{ key: string; value: RefundQuote }>();
+  const [quoteError, setQuoteError] = useState('');
+  const [retry, setRetry] = useState(0);
   const [mode, setMode] = useState<'ADMIN_FULL' | 'ADMIN_CUSTOM'>('ADMIN_FULL');
   const [amount, setAmount] = useState('');
   const feePolicy = detail.canWaiveRefundFee ? mode : 'STANDARD';
@@ -55,6 +57,29 @@ export default function OrderActions({ detail, refresh }: { detail: OrderDetail;
   const [pending, setPending] = useState<Application>(() => {
     try { return JSON.parse(sessionStorage.getItem(storage) || 'null'); } catch { return null; }
   });
+  const quoteKey = detail.canApply && detail.status === 'PAID' && !pending && tickets.length
+    && (!custom || customAmountFen !== undefined)
+    ? JSON.stringify({ id: detail.id, paid, ticketIds: tickets, ...policyInput }) : '';
+  const quote = priced?.key === quoteKey ? priced.value : undefined;
+  useEffect(() => {
+    setQuoteError('');
+    setConfirming(false);
+    setQuote(undefined);
+    if (!quoteKey) return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      const { id, ticketIds, feePolicy, customAmountFen } = JSON.parse(quoteKey);
+      const input = { ticketIds, feePolicy, ...(customAmountFen !== undefined ? { customAmountFen } : {}) };
+      void api.request<RefundQuote>('/admin/refunds/orders/' + id + '/quote', 'POST', input)
+        .then(value => { if (current) setQuote({ key: quoteKey, value }); })
+        .catch(error => { if (current) setQuoteError(error instanceof Error ? error.message : '暂时无法计算退款金额'); });
+    }, 240);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [api, quoteKey, retry]);
+
   async function run(work: () => Promise<void>) {
     if (pendingAction.current) return;
     const generation = epoch.current;
@@ -87,7 +112,7 @@ export default function OrderActions({ detail, refresh }: { detail: OrderDetail;
       setMessage('退票申请已登记，请到退款管理查看审核状态。');
     } catch (err) {
       if (generation !== epoch.current) throw err;
-      if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+      if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408) {
         clear();
         setQuote(undefined);
         setConfirming(false);
@@ -154,13 +179,12 @@ export default function OrderActions({ detail, refresh }: { detail: OrderDetail;
           <option value="ADMIN_CUSTOM">自定义退款金额</option>
         </select>
       </label>}
-      <p className="text-sm text-on-surface-variant">选择票券先试算，金额以服务端当前规则为准。提交申请后进入退款审核。</p>
+      <p className="text-sm text-on-surface-variant">选择乘车人后自动计算退款金额，填写原因并确认后才提交申请。</p>
       {feePolicy === 'ADMIN_FULL' && <p className="rounded-xl bg-primary/10 p-4 text-sm text-primary">所选票券按实付票款全额原路退回，手续费为 0。其他票券保留。</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button className={secondaryButton} disabled={busy || !available.length} onClick={() => {
           setMessage('');
           setTickets(available.map(ticket => ticket.id));
-          setQuote(undefined);
           setConfirming(false);
         }}>全选可退票</button>
         <button className={secondaryButton} disabled={busy || !tickets.length} onClick={() => {
@@ -186,7 +210,6 @@ export default function OrderActions({ detail, refresh }: { detail: OrderDetail;
         <label className="block text-sm">自定义退款金额（元）
           <input className={field} inputMode="decimal" value={amount} disabled={busy} onChange={event => {
             setAmount(event.target.value);
-            setQuote(undefined);
             setConfirming(false);
             setMessage('');
           }} />
@@ -197,21 +220,19 @@ export default function OrderActions({ detail, refresh }: { detail: OrderDetail;
       <label className="block space-y-2 text-sm">申请原因<input className={field} maxLength={200} disabled={busy} value={reason} onChange={event => {
         setMessage('');
         setReason(event.target.value);
-        setQuote(undefined);
         setConfirming(false);
       }} /></label>
-      <button className={secondaryButton} disabled={busy || !tickets.length || !reason.trim() || (custom && customAmountFen === undefined)} onClick={() => void run(async () => {
-        setQuote(undefined);
-        setConfirming(false);
-        if (custom && customAmountFen === undefined) throw new Error('请填写有效的自定义退款金额');
-        setQuote(await currentRequest<RefundQuote>('/admin/refunds/orders/' + detail.id + '/quote', 'POST', { ticketIds: tickets, ...policyInput }));
-      })}>试算退票金额</button>
+      {quoteKey && !quote && <div aria-live="polite" className="text-sm">
+        {quoteError ? <><span className="text-error">{quoteError}</span>{' '}
+          <button className={secondaryButton} disabled={busy} onClick={() => setRetry(n => n + 1)}>重新试算</button>
+        </> : '正在核对可退金额…'}
+      </div>}
       {quote && <div className="space-y-4">
         <BusinessTable headings={['乘车人', '票款', '手续费', '应退']}>
           {quote.lines.map(line => <tr key={line.ticketId}><td>{line.nameMasked}</td><td>{money(line.paidFen)}</td><td>{money(line.feeFen)}</td><td>{money(line.refundFen)}</td></tr>)}
         </BusinessTable>
         <p>合计应退 {money(quote.amountFen)}，手续费 {money(quote.feeFen)}。</p>
-        {!confirming && <button className={primaryButton} disabled={busy} onClick={() => setConfirming(true)}>
+        {!confirming && <button className={primaryButton} disabled={busy || !reason.trim()} onClick={() => setConfirming(true)}>
           {feePolicy === 'ADMIN_FULL' ? '全款退款（免手续费）' : '核对并申请退款'}
         </button>}
         {confirming && <div role="alert" className="space-y-4 rounded-xl border border-amber-500/50 bg-amber-500/10 p-5">
@@ -220,7 +241,7 @@ export default function OrderActions({ detail, refresh }: { detail: OrderDetail;
           <p className="break-words">退款原因：{reason.trim()}</p>
           <p className="text-sm">提交后需在退款管理审核并确认原路退款。</p>
           <button className={secondaryButton} disabled={busy} onClick={() => setConfirming(false)}>返回核对</button>
-          <button className={primaryButton} disabled={busy} onClick={() => void run(async () => {
+          <button className={primaryButton} disabled={busy || !reason.trim()} onClick={() => void run(async () => {
             const body: NonNullable<typeof pending> = {
               ...policyInput, requestKey: crypto.randomUUID(), priceToken: quote.priceToken,
               ticketIds: tickets, reason: reason.trim(),

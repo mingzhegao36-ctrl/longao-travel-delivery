@@ -1124,3 +1124,40 @@
 .shuttle-view .summary-row span { overflow-wrap: anywhere; }
 .shuttle-view .note { overflow-wrap: anywhere; }
 .shuttle-view .map { min-height: 95px; }
+.shuttle-dialog:has(.dispatch-summary) { width: min(680px, 95vw); max-width: 95vw; }
+.shuttle-view .dispatch-summary, .shuttle-view .dispatch-selection {
+  display: grid;
+  gap: 5px;
+  background: #f0f6fe;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+.shuttle-view .dispatch-summary strong { font-size: 18px; }
+.shuttle-view .dispatch-options {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 20px 0;
+}
+.shuttle-view .dispatch-options h3 { margin-bottom: 10px; }
+.shuttle-view .dispatch-options input { width: 100%; margin-bottom: 8px; }
+.shuttle-view .dispatch-scroll { overflow-y: auto; max-height: 220px; display: grid; gap: 7px; }
+.shuttle-view .dispatch-scroll button {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 10px;
+}
+.shuttle-view .dispatch-scroll button[aria-pressed=true] {
+  background: #edf5ff;
+  color: #1459b9;
+  border-color: #3782e6;
+  box-shadow: inset 3px 0 #3782e6;
+}
+.shuttle-view .dispatch-selection { font-weight: 600; background: #f5f7fa; }
+.shuttle-view .dispatch-selection small { font-weight: 400; }
+@media (max-width: 540px) {
+  .shuttle-view .dispatch-options { grid-template-columns: 1fr; }
+  .shuttle-view .dispatch-scroll { max-height: 145px; }
+}

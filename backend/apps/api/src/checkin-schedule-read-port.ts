@@ -4,6 +4,24 @@ import type { Trip } from './catalog.service.js';
 import type { SqlExecutor } from './database.service.js';
 import { activeTripWindow } from './trip-window.js';
 
+export async function assertDriverUnassigned(tx: SqlExecutor, appid: string, driverId: string, trips: Trip[]) {
+  if (process.env.CLOUD_CHECKIN_ENABLED !== 'true' || process.env.CLOUD_TICKETING_ENABLED !== 'true') {
+    throw new ConflictException('调度服务未启用，暂时无法核对司机排班');
+  }
+  const plans = await tx.query<{ trip_id: string }>(
+    'SELECT trip_id FROM cloud_checkin_plans WHERE appid=$1 AND driver_id=$2 FOR UPDATE', [appid, driverId],
+  );
+  for (const row of plans.rows) {
+    const trip = trips.find(t => t.id === row.trip_id);
+    if (!trip) throw new ConflictException('关联班次资料不完整，请先核对排班');
+    if (trip.suspension || trip.cancelledAt || trip.archivedAt) continue;
+    const end = Date.parse(trip.stopTimes?.at(-1)?.arrivalAt || trip.departureAt);
+    if (end < Date.now()) continue;
+    throw new ConflictException('司机关联未结束班次（' + trip.departureAt.slice(0, 16).replace('T', ' ')
+      + '），请先在班次管理更换司机或解除安排');
+  }
+}
+
 export async function assertDriverWindow(tx: SqlExecutor, appid: string, driverId: string, trip: Trip, trips: Trip[]) {
   const assigned = await tx.query<{ trip_id: string }>(
     'SELECT trip_id FROM cloud_checkin_plans WHERE appid=$1 AND driver_id=$2 AND trip_id<>$3',

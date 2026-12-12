@@ -22,7 +22,7 @@ export class AdminFleetController {
     requireBusiness((await session(this.db, req)).principal, ['admin.catalog']);
     const items = (await this.db.query<{ body: FleetVehicle | string }>(
       "SELECT body FROM cloud_catalog_items WHERE appid=$1 AND kind='vehicles' ORDER BY id", [config().appid],
-    )).rows.map(row => decode(row.body));
+    )).rows.map(row => decode(row.body)).filter(v => !v.deletedAt);
     await session(this.db, req);
     return { items };
   }
@@ -61,7 +61,8 @@ export class AdminFleetController {
   @Post()
   @Header('Cache-Control', 'no-store')
   async save(@Req() req: AdminRequest, @Body() input: unknown) {
-    const data = object(input, ['item', 'reason'], ['id']);
+    const data = object(input, ['item', 'reason'], ['id', 'remove']);
+    if (data.remove !== undefined && (data.remove !== true || !data.id)) fail(400, 'INVALID_REQUEST');
     const id = data.id ? uuid(data.id) : undefined;
     const item = fleetInput(data.item);
     const reason = text(data.reason, 1, 200);
@@ -72,7 +73,7 @@ export class AdminFleetController {
       const principal = (await session(tx, req, true, true, true)).principal;
       requireBusiness(principal, ['admin.catalog']);
       const values = [config().environment, appid, principal.staff!.staffId, 'fleet.save', id || 'new', key];
-      const digest = sha(JSON.stringify({ id, item, reason }));
+      const digest = sha(JSON.stringify({ id, item, reason, remove: data.remove }));
       const prior = (await tx.query<{ payload_hash: string; result: FleetVehicle | string }>(
         `SELECT payload_hash,result FROM admin_operation_results WHERE environment=$1 AND appid=$2
          AND canonical_actor_id=$3 AND action=$4 AND target_id=$5 AND request_key=$6 FOR UPDATE`, values,
@@ -83,7 +84,7 @@ export class AdminFleetController {
       }
       const vehicles = (await tx.query<{ body: FleetVehicle | string }>(
         "SELECT body FROM cloud_catalog_items WHERE appid=$1 AND kind='vehicles'", [appid],
-      )).rows.map(row => decode(row.body));
+      )).rows.map(row => decode(row.body)).filter(v => !v.deletedAt);
       const before = vehicles.find(vehicle => vehicle.id === id);
       if (id && !before) fail(404, 'RESOURCE_NOT_FOUND');
       if (item.version !== (before?.version || 0)) fail(409, 'VERSION_CONFLICT');
@@ -93,7 +94,19 @@ export class AdminFleetController {
         throw new ConflictException('车牌已有班次记录，请另建车辆保留原车牌历史');
       }
       const after: FleetVehicle = { ...item, id: id || randomUUID(), version: item.version + 1, updatedAt: new Date().toISOString() };
-      for (const trip of trips) assertFleetTrip(after, trip);
+      if (data.remove && before) {
+        Object.assign(after, before, {
+          enabled: false, deletedAt: after.updatedAt, updatedAt: after.updatedAt, version: before.version + 1,
+        });
+      }
+      for (const trip of trips) {
+        if (!after.enabled && trip.vehiclePlate === after.plate && !trip.suspension && !trip.cancelledAt
+          && !trip.archivedAt && !(Date.parse(trip.stopTimes?.at(-1)?.arrivalAt || trip.departureAt) < Date.now())) {
+          throw new ConflictException('车辆关联未结束班次（' + trip.departureAt.slice(0, 16).replace('T', ' ')
+            + '），请先在班次管理更换车辆或解除安排');
+        }
+        assertFleetTrip(after, trip);
+      }
       await tx.query(
         `INSERT INTO cloud_catalog_items(appid,kind,id,body) VALUES($1,'vehicles',$2,$3)
          ON DUPLICATE KEY UPDATE body=$3`, [appid, after.id, JSON.stringify(after)],
@@ -103,7 +116,7 @@ export class AdminFleetController {
          VALUES($1,$2,'vehicles',$3,$4,$5)`,
         [appid, principal.staff!.staffId, after.id, before ? JSON.stringify(before) : null, JSON.stringify(after)],
       );
-      await audit(tx, principal, 'fleet.save', after.id, reason, before?.version || 0, after.version);
+      await audit(tx, principal, data.remove ? 'fleet.delete' : 'fleet.save', after.id, reason, before?.version || 0, after.version);
       await tx.query(
         `INSERT INTO admin_operation_results(environment,appid,canonical_actor_id,action,target_id,request_key,
          operation_id,payload_hash,state,response_code,result,created_at_ms,updated_at_ms)

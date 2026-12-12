@@ -75,12 +75,13 @@ export class CloudBusRefundsService {
       ...await orderRefundPage(this.store, ctx, cursor),
       tripSuspended: !!ctx.tripSuspended,
       routeName: ctx.order.selection.routeName, originDepartureAt: ctx.order.selection.originDepartureAt,
+      departureAt: ctx.order.selection.departureAt,
       serverTime: new Date().toISOString(),
       tickets: (await this.store.tickets(ctx)).map(t => {
         const paidFen = ticketRefundableFen(t);
         return {
           id: t.id, nameMasked: Array.from(t.name)[0] + '**', ticketType: t.ticketType, paidFen, state: t.state,
-          available: !ctx.tripSuspended && t.state === 'ISSUED' && paidFen > 0,
+          available: Date.now() < Date.parse(ctx.order.selection.departureAt) && !ctx.tripSuspended && t.state === 'ISSUED' && paidFen > 0,
         };
       }),
     }));

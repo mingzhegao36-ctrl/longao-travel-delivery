@@ -80,7 +80,7 @@ export class CheckinService {
     if(ticket.ticketType==='CHILD_HALF'){
       const available=db.prepare('SELECT body FROM bus_tickets t WHERE order_id=? AND NOT EXISTS (SELECT 1 FROM ticket_restrictions r WHERE r.ticket_id=t.id)').all(order.id).map(r=>JSON.parse(String(r.body)) as BusTicket);
       const adults=available.filter(t=>eligibleCompanion(order,t)).length;
-      if(available.filter(t=>t.ticketType==='CHILD_HALF').length>adults*2)throw new ConflictException('陪同成人正在售后或人数不足，请先由客服协调，暂不可核销儿童票');
+      if(available.filter(t=>t.ticketType==='CHILD_HALF').length && !adults)throw new ConflictException('陪同成人正在售后或人数不足，请先由客服协调，暂不可核销儿童票');
     }
     const tripRow=db.prepare("SELECT body FROM catalog_items WHERE kind='trips' AND id=?").get(tripId);const trip=tripRow?JSON.parse(String(tripRow.body)) as Trip:undefined;
     const route=trip&&db.prepare("SELECT body FROM catalog_items WHERE kind='routes' AND id=?").get(trip.routeId);

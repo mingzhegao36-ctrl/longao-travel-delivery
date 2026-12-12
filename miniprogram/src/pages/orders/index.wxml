@@ -42,8 +42,10 @@
             <text>{{item.departure}} · {{item.passengerCount}}人</text>
             <text class="order-price">{{item.total}} ›</text>
           </view>
-          <button wx:if="{{item.status === 'SUBMITTED' && !item.closeReason}}" class="card-action"
-            data-id="{{item.id}}" catchtap="open">去支付</button>
+          <button wx:if="{{item.status === 'SUBMITTED' && !item.closeReason}}" class="card-action pay-action"
+            data-id="{{item.id}}" catchtap="open">
+            <text class="pay-label">去支付</text>
+          </button>
           <button wx:elif="{{item.status === 'PAID' && !item.suspended && item.inventoryStatus !== 'RELEASED' && item.remainingSeats !== 0}}"
             class="card-action" data-id="{{item.id}}" catchtap="open">乘车码</button>
         </view>

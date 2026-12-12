@@ -127,7 +127,8 @@ test('editing a new refund clears old success and same-frame clicks issue one re
   ui.button('全选可退票').props.onClick();
   const reason = () => ui.all().find(node => node.type === 'input' && node.props.maxLength === 200);
   reason().props.onChange({ target: { value: 'reason' } });
-  ui.button('试算退票金额').props.onClick();
+  await ui.flush();
+  await new Promise(resolve => setTimeout(resolve, 300));
   await ui.flush();
   ui.button('核对并申请退款').props.onClick();
   const submit = ui.button('确认金额并提交退票申请').props.onClick;

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight, BusFront, CalendarPlus, Check, MapPin, Pencil, Plus, Route as RouteIcon, Save, Search, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BusFront, CalendarPlus, Check, MapPin, Pencil, Plus, Route as RouteIcon, Save, Search, Trash2, Upload } from 'lucide-react';
 import { TripList, TripManager } from './ShuttleTrips';
 import { ShuttleDialog } from './ShuttleDialog';
 import StationLibrary from './StationLibrary';
@@ -55,6 +55,7 @@ function LongaoCatalog({ kind, editingIds = [] }: { kind: Kind; editingIds?: str
   const [filter, setFilter] = useState('');
   const [routeFilter, setRouteFilter] = useState(params.get('routeId') || '');
   const [form, setForm] = useState<CatalogForm>();
+  const [quick, setQuick] = useState(false);
   const [tripEdit, setTripEdit] = useState<Trip>();
   const [dialog, setDialog] = useState('');
   const [hint, setHint] = useState('');
@@ -322,7 +323,9 @@ function LongaoCatalog({ kind, editingIds = [] }: { kind: Kind; editingIds?: str
       {selected ? <RouteInspector key={selected.id} route={selected} trips={catalog.trips} stationName={stationName} city={id => catalog.stations.find(s => s.id === id)?.city || ''}>
         <button disabled={unavailable} onClick={() => edit(selected)}><Pencil />{!selected.enabled ? '编排并上架' : selected.draft ? '继续编排' : '编辑线路'}</button>
         {selected.enabled && <button className="small" disabled={unavailable} onClick={() => setDialog('上下架')}>{routeState(selected) === '已上架' ? '下架' : '重新上架'}</button>}
-        <button className="small ghost" disabled={unavailable} onClick={() => checkDelete(selected)}>删除</button>
+        <button className="small ghost text-error" disabled={unavailable} onClick={() => checkDelete(selected)}>
+          <Trash2 size={15} />删除线路
+        </button>
         {selected.enabled && <Link className="link-button end" to={'/admin/schedules?routeId=' + encodeURIComponent(selected.id)}>查看班次<ArrowUpRight /></Link>}
       </RouteInspector> : <section className="panel empty">请先选择或新增一条线路。</section>}</div>}
     {kind === 'stations' && <StationLibrary stations={catalog.stations} busy={unavailable} edit={edit} remove={checkDelete} add={async (name, city) => {
@@ -335,10 +338,23 @@ function LongaoCatalog({ kind, editingIds = [] }: { kind: Kind; editingIds?: str
       return done;
     }} />}
     {kind === 'trips' && <TripList catalog={catalog} wholeMonth={!selectedDay} trips={catalog.trips.filter(t => localTime(t.departureAt).startsWith(selectedDay || selectedMonth))}
-      routeFilter={routeFilter} setRoute={setRouteFilter} stationName={stationName} manage={t => { setTripEdit(t); setMessage(undefined); }} />}
-    {tripEdit && <TripManager key={tripEdit.id} trip={tripEdit} catalog={catalog} busy={busy}
+      locked={unavailable} remove={t => setDeleting(t.id)} changeSales={t => {
+        const pause = t.enabled && !t.salesPaused;
+        const action = pause ? '停售' : '恢复开售';
+        const name = t.routePlan?.name || catalog.routes.find(r => r.id === t.routeId)?.name || '直通车';
+        if (!confirm(action + '「' + name + ' · ' + localTime(t.departureAt).replace('T', ' ') + '」？'
+          + (pause ? '已有订单继续有效。' : '符合条件的区间将重新开放购票。'))) return;
+        void run(() => save(t.id, {
+          version: t.version, routeId: t.routeId, stopTimes: t.stopTimes, vehiclePlate: t.vehiclePlate || '',
+          fareFen: t.fareFen, capacity: t.capacity, enabled: true, salesPaused: pause, manageTrip: true,
+        }, action, '班次已' + action + '。'));
+      }}
+      routeFilter={routeFilter} setRoute={setRouteFilter} stationName={stationName}
+      dispatch={t => { setQuick(true); setTripEdit(t); setMessage(undefined); }}
+      manage={t => { setQuick(false); setTripEdit(t); setMessage(undefined); }} />}
+    {tripEdit && <TripManager quick={quick} key={tripEdit.id} trip={tripEdit} catalog={catalog} busy={busy}
       pendingControls={pending ? <>{lookupButton}{unlockButton}</> : undefined} message={message?.tone === 'error' ? message.text : ''}
-      submit={(item, why, dispatch) => run(() => save(tripEdit.id, item, why, '班次已更新。', dispatch))}
+      submit={(item, why, dispatch) => run(() => save(tripEdit.id, item, why, quick ? '派车安排已保存。' : '班次已更新。', dispatch))}
       remove={() => { setDeleting(tripEdit.id); setTripEdit(undefined); }}
       close={() => { if (!busy) setTripEdit(undefined); }} impact={() => setImpactTrip(tripEdit)} grant={() => setDriverTrip(tripEdit.id)} />}
     {actionDialogs}

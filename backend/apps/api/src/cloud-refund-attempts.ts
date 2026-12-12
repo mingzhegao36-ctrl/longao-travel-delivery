@@ -4,6 +4,7 @@ import { tradeNumber, uuidNumber } from './cloud-ticket-store.js';
 import type { CloudRefund, Payment } from './cloud-ticket-types.js';
 
 export function attemptNumber(r: CloudRefund) {
+  if (r.externalNumber) return r.externalNumber;
   const base = tradeNumber(r.id);
   const count = r.closedAttempts?.length || 0;
   return count ? base + '_' + count : base;
@@ -17,7 +18,7 @@ export function refundFromNumber(value: unknown) {
 }
 
 export function refundView(r: CloudRefund) {
-  const { ownerId, requestKey, payloadHash, reviewHash, refundId, notifyUrl, executionPolicy,
+  const { externalNumber, externalSettledAt, ownerId, requestKey, payloadHash, reviewHash, refundId, notifyUrl, executionPolicy,
     closedAttempts, withdrawals, selfService, manualReviewReason, ...visible } = r;
   return visible;
 }

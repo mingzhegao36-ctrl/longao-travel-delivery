@@ -131,3 +131,19 @@
   font-size: 26rpx;
   color: var(--brand-primary);
 }
+
+.card-action.pay-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.pay-label {
+  padding: 8rpx 22rpx;
+  border: 1rpx solid var(--brand-primary);
+  border-radius: 999rpx;
+  line-height: 1.4;
+}

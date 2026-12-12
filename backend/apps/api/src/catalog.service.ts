@@ -265,7 +265,16 @@ export class CatalogService implements OnModuleDestroy {
     const { stations, archivedStationNames } = stationDirectory(this.all<Station>('stations'));
     const directory = routeDirectory(this.all<Route>('routes'));
     const routes = directory.routes.map(r => ({ ...r, available: r.enabled && r.stationIds.every(id => stations.some(s => s.id === id && s.enabled)) }));
-    return { stations, archivedStationNames, archivedRouteNames: directory.archivedRouteNames, routes, trips: this.all<Trip>('trips').map(t => ({ ...t, segments: segmentInventory(this.db(), t.id, routes.find(r => r.id === t.routeId)?.stationIds || [], t.capacity) })), dataMode: 'local-persisted-demo' };
+    const trips = this.all<Trip>('trips').map(t => {
+      const current = routes.find(r => r.id === t.routeId);
+      // Historical trips without a route or capacity have no displayable inventory.
+      const segments = current && Number.isSafeInteger(t.capacity) && t.capacity > 0
+        ? segmentInventory(this.db(), t.id, tripRoute(current, t).stationIds, t.capacity)
+        : [];
+      return { ...t, segments };
+    });
+    return { stations, archivedStationNames, archivedRouteNames: directory.archivedRouteNames,
+      routes, trips, dataMode: 'local-persisted-demo' };
   }
   impact(id:string,version:unknown) {
     return this.transaction(db=>{
@@ -354,7 +363,7 @@ export class CatalogService implements OnModuleDestroy {
           if (assigned && (item as Trip).capacity > JSON.parse(String(assigned.body)).seats) throw new ConflictException('班次容量不能超过已安排车辆的乘客座位数');
         }
         if (before && segmentInventory(db, id!, route.stationIds, (item as Trip).capacity)
-          .some(segment => segment.occupied > (item as Trip).capacity)) throw new ConflictException('容量低于整班已售与锁座合计');
+          .some(segment => segment.occupied > (item as Trip).capacity)) throw new ConflictException('容量低于最高区间占座数');
       }
       if (kind === 'trips') {
         (item as Trip).vehiclePlate = vehiclePlate(data.vehiclePlate ?? (before as Trip | null)?.vehiclePlate);
@@ -438,7 +447,7 @@ export class CatalogService implements OnModuleDestroy {
       const plan = tripRoute(source, t);
       const offer=sale(plan.stationIds,t.stopTimes,plan.intervalFares,String(from),String(to));
       const salesPaused = !!(t.salesPaused || source.salesPaused || route.stations.some(station => station.salesPaused));
-      return offer && offer.boardingDate===date ? [{id:t.id,...offer,salesPaused,bookingEnabled:!salesPaused,vehiclePlate:t.vehiclePlate || '',originDepartureAt:t.departureAt,remaining:Math.min(...segmentInventory(this.db(),t.id,plan.stationIds,t.capacity).map(s=>s.remaining))}] : [];
+      return offer && offer.boardingDate===date ? [{id:t.id,...offer,salesPaused,bookingEnabled:!salesPaused,vehiclePlate:t.vehiclePlate || '',originDepartureAt:t.departureAt,remaining:Math.min(...segmentInventory(this.db(),t.id,plan.stationIds,t.capacity).slice(plan.stationIds.indexOf(String(from)),plan.stationIds.indexOf(String(to))).map(s=>s.remaining))}] : [];
     }).sort((a,b)=>a.departureAt.localeCompare(b.departureAt));
     return {route,date,from,to,trips,paymentEnabled:false,dataMode:'local-persisted-demo'};
   }

@@ -98,7 +98,8 @@ export async function queryRouteTrips(overview: (includeInventory: IncludeInvent
       const offer = sale(plan.stationIds, t.stopTimes, plan.intervalFares, String(from), String(to));
       return offer && offer.boardingDate === date ? [{
         id: t.id, ...offer, vehiclePlate: t.vehiclePlate || '', originDepartureAt: t.departureAt,
-        remaining: t.segments ? Math.min(...t.segments.map(s => s.remaining)) : null,
+        remaining: t.segments ? Math.min(...t.segments.slice(plan.stationIds.indexOf(String(from)),
+          plan.stationIds.indexOf(String(to))).map(s => s.remaining)) : null,
         salesPaused: !!(t.salesPaused || source.salesPaused || route.stations.some(station => station.salesPaused)),
         bookingEnabled: !t.salesPaused && tripAccess !== 'CLOSED',
         bookingAccess: t.salesPaused ? 'CLOSED' : tripAccess,

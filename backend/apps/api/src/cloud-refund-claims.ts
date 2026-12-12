@@ -8,8 +8,7 @@ import { settleUnticketedRefund, validateUnticketedRefund } from './cloud-untick
 export async function coordinated(store: CloudTicketStore, ctx: MoneyContext, removed: string[] = []) {
   const remaining = (await store.tickets(ctx)).filter(t =>
     !['REFUND_PENDING', 'REFUNDED'].includes(t.state) && !removed.includes(t.id));
-  return remaining.filter(t => t.ticketType === 'CHILD_HALF').length
-    <= 2 * remaining.filter(t => t.eligibleCompanion).length;
+  return !remaining.some(t => t.ticketType === 'CHILD_HALF') || remaining.some(t => t.eligibleCompanion);
 }
 
 export function acceptsPayment(r: CloudRefund, p?: Payment): p is Payment {
@@ -29,7 +28,7 @@ async function feeReturn(store: CloudTicketStore, ctx: MoneyContext, r: CloudRef
     const paidBack = refunded.reduce((sum, l) => sum + l.refundFen, 0);
     if (!ticket || ticket.state !== 'REFUNDED' || !refunded.length || line.paidFen !== ticket.unitFareFen
       || line.feeFen || line.rate || line.refundFen <= 0 || line.refundFen !== line.paidFen - paidBack) {
-      throw new ConflictException('停运补退与原票已退金额不符');
+      throw new ConflictException(r.kind === 'ADMIN_FEE_RETURN' ? '补退手续费与原票已退金额不符' : '停运补退与原票已退金额不符');
     }
   }
 }
@@ -44,7 +43,7 @@ export async function verifyClaims(store: CloudTicketStore, ctx: MoneyContext, r
     await verifyCareClaim(store, ctx, r);
     return;
   }
-  if (r.kind === 'SUSPENSION_FEE_RETURN') return feeReturn(store, ctx, r);
+  if (r.kind === 'SUSPENSION_FEE_RETURN' || r.kind === 'ADMIN_FEE_RETURN') return feeReturn(store, ctx, r);
   const tickets = await store.tickets(ctx);
   if (r.lines.some(line => !tickets.some(ticket => ticket.id === line.ticketId
     && ticket.state === 'REFUND_PENDING' && line.paidFen === ticketRefundableFen(ticket)
@@ -65,7 +64,7 @@ export async function settleClaims(store: CloudTicketStore, ctx: MoneyContext, r
   if (r.kind === 'UNTICKETED_PAYMENT') return settleUnticketedRefund(store, ctx, r, payment);
   order.refundedFen = totalRefunded;
   if (r.kind === 'JOURNEY_CARE') return settleCareClaim(store, ctx, r);
-  if (r.kind === 'SUSPENSION_FEE_RETURN') return;
+  if (r.kind === 'SUSPENSION_FEE_RETURN' || r.kind === 'ADMIN_FEE_RETURN') return;
   const remaining = order.reservation.seats - (order.refundedSeats || 0);
   const left = remaining - r.lines.length;
   if (left < 0) throw new ConflictException('退款超过原座位数');

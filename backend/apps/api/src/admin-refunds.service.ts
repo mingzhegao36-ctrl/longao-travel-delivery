@@ -1,3 +1,4 @@
+import { approveFeeReturn, registerFeeReceipt } from './cloud-fee-return.js';
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from './database.service.js';
 import { CloudTicketStore } from './cloud-ticket-store.js';
@@ -48,7 +49,12 @@ export class AdminRefundsService {
       if (!await this.refunds.reconcile(r)) throw new ServiceUnavailableException('原退款查询未完成，请稍后再查');
       return this.orders.refund(req, id);
     }
-    if (action === 'review') {
+    if (action === 'fee-return') {
+      await approveFeeReturn(this.store, req, detail.refund.orderId, id, input);
+    } else if (action === 'register-fee-receipt') {
+      const { ctx } = await this.orders.order(req, detail.refund.orderId, ['admin.refunds.review']);
+      await registerFeeReceipt(this.store, req, await this.store.refund(ctx, id), input, this.refunds.settlement.gateway);
+    } else if (action === 'review') {
       const body = object(input, ['version', 'action', 'reason'], ['waiveFee', 'customAmountFen']);
       await this.refunds.review(p, id, body);
     } else if (action === 'execute') {

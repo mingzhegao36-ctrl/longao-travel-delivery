@@ -1,3 +1,6 @@
+import { feeReturnView } from './cloud-fee-return-policy.js';
+import { mayApproveFeeReturn } from './cloud-fee-return.js';
+import { orderRefunds } from './cloud-trip-suspension-orders.js';
 import { lookupOrderId, orderSearchTerm, scanOrderSnapshots } from './admin-orders-search.js';
 import { orderListReader } from './cloud-order-list-read-port.js';
 import { adminRefundView } from './admin-refund-view.js';
@@ -231,9 +234,7 @@ export class AdminOrdersService {
     if (!row) fail(404, 'RESOURCE_NOT_FOUND');
     const value = await this.order(req, row.order_id, refundReads);
     const r = await this.store.refund(value.ctx, id);
-    const related = (await this.db.query<{ id: string; body: string }>(
-      'SELECT id,body FROM cloud_bus_refunds WHERE appid=$1 AND order_id=$2', [config().appid, row.order_id],
-    )).rows.map(item => this.store.open<CloudRefund>('refund', config().appid, item.id, item.body));
+    const related = await orderRefunds(this.store, value.ctx);
     const current = (await session(this.db, req)).principal;
     const actor = current.staff!.canonicalActorId;
     const own = await sameStaffActor(this.db, config().appid, r.ownerId, actor);
@@ -244,6 +245,7 @@ export class AdminOrdersService {
     );
     return {
       refund: { ...this.refundView(r), orderNo: value.order.orderNo },
+      feeReturn: !own && mayApproveFeeReturn(current, value.order.selection.tripId) ? feeReturnView(r, related) : undefined,
       originalPaidFen: (await this.store.payment(value.ctx))?.amountFen || 0,
       succeededFen: related.filter(item => item.state === 'SUCCEEDED').reduce((sum, item) => sum + item.amountFen, 0),
       inFlightFen: related.filter(item => ['PROCESSING', 'REVIEW'].includes(item.state))

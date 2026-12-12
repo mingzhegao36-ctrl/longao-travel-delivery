@@ -24,7 +24,7 @@ const limits = {
   batchLimit: [1, 1000],
 } as const;
 
-export function validatedSettings(input: unknown): SaleSettings {
+export function validatedSettings(input: unknown, stored = false): SaleSettings {
   if (!input || typeof input !== 'object') throw new BadRequestException('请填写票务规则');
   const candidate = input as SaleSettings;
   for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
@@ -37,7 +37,8 @@ export function validatedSettings(input: unknown): SaleSettings {
     throw new BadRequestException('请刷新票务规则后保存');
   }
   const { presaleDays, cutoffMinutes, batchLimit, version } = candidate;
-  return { presaleDays, cutoffMinutes, batchLimit, version };
+  if (!stored && presaleDays > 21) throw new BadRequestException('预售窗口最多为 21 天');
+  return { presaleDays: Math.min(21, presaleDays), cutoffMinutes, batchLimit, version };
 }
 
 const snapshot = new AsyncLocalStorage<SaleSettings>();
@@ -51,9 +52,9 @@ export function ticketSaleSettings(): SaleSettings {
   if (stored) return stored;
   return {
     version: 0,
-    presaleDays: setting('BUS_PRESALE_DAYS', 21, ...limits.presaleDays),
+    presaleDays: Math.min(21, setting('BUS_PRESALE_DAYS', 21, ...limits.presaleDays)),
     batchLimit: setting('BUS_SCHEDULE_BATCH_LIMIT', 126, ...limits.batchLimit),
-    cutoffMinutes: setting('BUS_SALE_CUTOFF_MINUTES', 30, ...limits.cutoffMinutes),
+    cutoffMinutes: setting('BUS_SALE_CUTOFF_MINUTES', 5, ...limits.cutoffMinutes),
   };
 }
 

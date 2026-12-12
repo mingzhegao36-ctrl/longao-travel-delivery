@@ -38,12 +38,11 @@ export async function quoteRefundIn(
   }
   const tickets = await store.tickets(ctx);
   const appliedAt = new Date(Date.now()).toISOString();
-  if (!Number.isFinite(Date.parse(o.selection.originDepartureAt))) {
-    throw new ConflictException('始发时刻无效');
+  if (!Number.isFinite(Date.parse(o.selection.departureAt))) {
+    throw new ConflictException('上车站发车时刻无效');
   }
   if (feePolicy === 'ADMIN_CUSTOM' && channel !== 'WEB_STAFF') throw new ForbiddenException('仅指定管理员可自定义退款金额');
-  const rate = channel === 'WEB_STAFF' && feePolicy !== 'STANDARD'
-    ? 0 : refundRate(o.selection.originDepartureAt, Date.parse(appliedAt), channel);
+  const rate = refundRate(o.selection.departureAt, Date.parse(appliedAt), channel);
   const original = ids.map(id => {
     const ticket = tickets.find(t => t.id === id);
     if (!ticket || ticket.state !== 'ISSUED') throw new ConflictException('票券已核销或存在售后占用');
@@ -63,6 +62,7 @@ export async function quoteRefundIn(
   const feeFen = lines.reduce((sum, line) => sum + line.feeFen, 0);
   await requireRefundBudget(store, ctx, amountFen);
   const needsCoordination = !await coordinated(store, ctx, ids);
+  if (needsCoordination) throw new ConflictException('退掉最后一名陪同成人时，请同时选择全部儿童票');
   const priceToken = digest({
     id: o.id, ids, rate, amountFen, feeFen, needsCoordination,
     ...(feePolicy !== 'STANDARD' ? { feePolicy } : {}),

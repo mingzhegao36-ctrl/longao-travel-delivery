@@ -2,19 +2,16 @@ import { ConflictException } from '@nestjs/common';
 
 export type RefundChannel = 'PASSENGER' | 'WEB_STAFF';
 
-// The channel is chosen by the authenticated service, never by request data.
+// Use the boarding time frozen in the original order, even after a timetable change.
 export function refundRate(
-  originDepartureAt: string,
+  boardingDepartureAt: string,
   now: number,
-  channel: RefundChannel = 'PASSENGER',
-): 0 | 10 | 50 {
-  const delta = Date.parse(originDepartureAt) - now;
-  if (!Number.isFinite(delta)) throw new ConflictException('始发时刻无效');
-  if (delta <= 0) throw new ConflictException('车辆已发车，不再受理退票');
-  if (delta < 15 * 60000 && channel !== 'WEB_STAFF') {
-    throw new ConflictException('始发站发车前15分钟内不再受理线上退票，请前往中央大街集散中心窗口办理');
-  }
-  return delta >= 7 * 24 * 3600000 ? 0 : delta >= 24 * 3600000 ? 10 : 50;
+  _channel: RefundChannel = 'PASSENGER',
+): 0 {
+  const delta = Date.parse(boardingDepartureAt) - now;
+  if (!Number.isFinite(delta)) throw new ConflictException('上车站发车时刻无效');
+  if (delta <= 0) throw new ConflictException('上车站已发车，不再受理退票');
+  return 0;
 }
 
 export function refundCost(paidFen: number, rate: number): { feeFen: number; refundFen: number } {

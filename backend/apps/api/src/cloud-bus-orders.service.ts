@@ -1,3 +1,4 @@
+import { attributeOrder } from './bus-partners.js';
 import { tripRoute } from './trip-route-plan.js';
 import {
   BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger,
@@ -105,7 +106,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
       fromId: field(data.fromId, '上车站', 36),
       toId: field(data.toId, '下车站', 36),
       selectionVersion: field(data.selectionVersion, '版本', 64),
-      passengerRefs: refs(data.passengerRefs),
+      passengerRefs: refs(data.passengerRefs, true),
       contact,
       acknowledged: true,
     };
@@ -117,6 +118,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
           throw new ConflictException('提交标识已用于其他内容，请核对原订单');
         return cloudOrderView(this.decode(appid, prior));
       }
+      if (canonical.passengerRefs.length > 5) throw new BadRequestException('每单最多选择 5 位乘车人');
       if (ended) {
         throw new ConflictException('上一次提交已结束，请重新选择班次');
       }
@@ -170,6 +172,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [
         appid, id, owner, canonical.tripId, requestKey, hash, o.status, deadline, now, this.encode(appid, o)
       ]);
+      await attributeOrder(tx, appid, o, data.partnerScene);
       for (const s of o.reservation.segments)
         await tx.query('INSERT INTO cloud_bus_reservations(appid,order_id,trip_id,from_id,to_id,seats,state) VALUES($1,$2,$3,$4,$5,$6,$7)', [
           appid, id, canonical.tripId, s.fromId, s.toId, pricing.seatCount, 'HELD'

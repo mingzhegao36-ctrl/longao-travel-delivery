@@ -31,7 +31,7 @@ export interface Trip {
   cancelledAt?: string;
   hasOrders?: boolean;
   driverLabel?: string;
-  routePlan?: { name: string };
+  routePlan?: { name: string; stationIds?: string[]; intervalFares?: Fare[] };
 
   suspension?: { confirmedAt: string; reason: string };
   salesPaused?: boolean;

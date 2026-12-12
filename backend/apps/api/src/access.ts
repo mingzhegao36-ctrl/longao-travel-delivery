@@ -4,6 +4,8 @@ export type Role = 'USER' | 'MERCHANT' | 'ADMIN' | 'DRIVER';
 export interface Identity {
   userProfile?: import('./account-profile.js').AccountProfile;
   id: string; name: string; roles: Role[]; permissions: string[];
+  driverPaused?: boolean;
+  driverRevision?: number;
   fleetKind?: 'SELF_OPERATED';
   merchantId?: string; driverId?: string; merchantApproved?: boolean; enabled: boolean;
 }

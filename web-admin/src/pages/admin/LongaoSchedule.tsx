@@ -84,7 +84,7 @@ function routeDefaults(catalog: Catalog, routeId: string, vehicles: Vehicle[]) {
 }
 
 function saleRules(catalog: Catalog) {
-  const { presaleDays = 21, cutoffMinutes = 30, batchLimit = 126 } = catalog.saleSettings ?? {};
+  const { presaleDays = 21, cutoffMinutes = 5, batchLimit = 126 } = catalog.saleSettings ?? {};
   return { presaleDays, cutoffMinutes, batchLimit };
 }
 

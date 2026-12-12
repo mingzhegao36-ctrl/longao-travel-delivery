@@ -16,7 +16,7 @@ export function StationDeleteModal({ item, label, kind, pending, api, storageKey
   const subject = { routes: '线路', stations: '站点', trips: '班次' }[pending?.kind ?? kind];
   const isTrip = subject === '班次';
   const displayName = label || (item && 'name' in item && item.name) || '当前' + subject;
-  const [reason, setReason] = useState(pending?.reason ?? ('清理无效/测试' + subject));
+  const [reason, setReason] = useState(pending?.reason ?? ('管理员删除' + subject));
   const [message, setMessage] = useState('');
   const [retry, setRetry] = useState(false);
   const [busy, setBusy] = useState(false);

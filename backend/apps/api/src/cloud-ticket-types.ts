@@ -45,7 +45,10 @@ export interface RefundLine {
 }
 export interface CloudRefund {
   feePolicy?: 'ADMIN_FULL' | 'ADMIN_CUSTOM';
-  kind?: 'UNTICKETED_PAYMENT' | 'TRIP_SUSPENSION' | 'SUSPENSION_FEE_RETURN' | 'REBOOKING' | 'JOURNEY_CARE';
+  kind?: 'UNTICKETED_PAYMENT' | 'TRIP_SUSPENSION' | 'SUSPENSION_FEE_RETURN' | 'ADMIN_FEE_RETURN' | 'REBOOKING' | 'JOURNEY_CARE';
+  externalNumber?: string;
+  externalSettledAt?: string;
+  sourceRefundId?: string;
   rebookingTargetId?: string;
   careId?: string;
   id: string;

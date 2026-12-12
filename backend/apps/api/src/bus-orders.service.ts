@@ -24,9 +24,9 @@ function textField(value: unknown, label: string, max: number) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max || /[\u0000-\u001f\u007f]/.test(value)) throw new BadRequestException(`${label}须填写且不超过 ${max} 字`);
   return value.trim();
 }
-function passengerReferences(value: unknown): PassengerReference[] {
+function passengerReferences(value: unknown, replay = false): PassengerReference[] {
   let refs: PassengerReference[];
-      if (!Array.isArray(value) || value.length < 1 || value.length > 9) throw new BadRequestException('本地演示请选择 1 至 9 位乘车人');
+      if (!Array.isArray(value) || value.length < 1 || value.length > (replay ? 9 : 5)) throw new BadRequestException('本地演示请选择 1 至 5 位乘车人');
       refs = value.map((value: unknown) => {
         const ref = value && typeof value === 'object' ? value as Record<string, unknown> : {};
         if (!Number.isSafeInteger(ref.version) || Number(ref.version) < 1) throw new BadRequestException('乘客版本无效，请重新选择');
@@ -66,7 +66,7 @@ export class BusOrdersService {
     let passengerRefs: PassengerReference[] | undefined;
     let legacyPassengers: { name: string }[] | undefined;
     if (data.passengerRefs !== undefined) {
-      passengerRefs = passengerReferences(data.passengerRefs);
+      passengerRefs = passengerReferences(data.passengerRefs, true);
     } else {
       // Legacy payloads may recover an existing submission, but cannot create a new order.
       if (!Array.isArray(data.passengers) || data.passengers.length < 1 || data.passengers.length > 9) throw new BadRequestException('请从常用乘客中选择乘车人');
@@ -93,6 +93,7 @@ export class BusOrdersService {
         throw new ConflictException('上一次提交已结束，请重新选择班次');
       }
       if (selection.selectionVersion !== selectionVersion) throw new ConflictException('班次、站点或参考价已更新，请刷新班次信息并重新核对后提交');
+      if (passengerRefs && passengerRefs.length > 5) throw new BadRequestException('每单最多选择 5 位乘车人');
       if (!passengerRefs) throw new BadRequestException('请刷新页面，从常用乘客中选择并包含本人');
       const passengers = this.travellers.resolveForOrder(db, ownerId, passengerRefs);
       let pricing:BusPricing = pricePassengers(passengers, selection.departureAt.slice(0,10), selection.referenceFareFen);

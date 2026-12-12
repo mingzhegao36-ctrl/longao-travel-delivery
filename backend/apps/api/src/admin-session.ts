@@ -1,3 +1,4 @@
+import { partnerAccess } from './bus-partners.js';
 import { allowed } from './admin-business-policy.js';
 import { randomUUID } from 'node:crypto';
 import type { SqlExecutor } from './database.service.js';
@@ -61,7 +62,10 @@ export function meView(value: Awaited<ReturnType<typeof session>>) {
   return {
     environment: config().environment,
     localFixture: config().local,
-    shuttleMenu: allowed(p, ['admin.catalog']) ? shuttleMenu : [],
+    shuttleMenu: [
+      ...(allowed(p, ['admin.catalog']) ? shuttleMenu : []),
+      ...(partnerAccess(p) ? [{ key: 'partners', label: '代理返佣', path: '/admin/partners' }] : []),
+    ],
     principal: {
       staffId: p.staff!.staffId, displayName: p.identity.name, role: p.role, grants: p.staff!.grants,
       authVersion: p.staff!.authVersion, permissionsVersion: p.staff!.permissionsVersion,

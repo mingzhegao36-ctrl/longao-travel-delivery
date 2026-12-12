@@ -4,6 +4,7 @@ import type { SqlExecutor } from './database.service.js';
 import { vehiclePlate } from './catalog-schedule.js';
 
 export interface FleetVehicle {
+  deletedAt?: string;
   id: string;
   version: number;
   plate: string;
@@ -45,7 +46,8 @@ export function assertFleetTrip(vehicle: FleetVehicle, trip: Trip, now = Date.no
   const start = Date.parse(trip.departureAt);
   const end = Date.parse(trip.stopTimes?.at(-1)?.arrivalAt || trip.departureAt);
   if (end < now) return;
-  if (!vehicle.enabled) throw new ConflictException('车辆已停用，不能安排仍未结束的班次');
+  if (!vehicle.enabled) throw new ConflictException('车辆关联未结束班次（' + trip.departureAt.slice(0, 16).replace('T', ' ')
+    + '），请先在班次管理更换车辆或解除安排');
   if (vehicle.seats < trip.capacity) throw new ConflictException('车辆座位少于班次计划容量');
   if (vehicle.blocks.some(block => Date.parse(block.startAt) < end && Date.parse(block.endAt) > start)) {
     throw new ConflictException('车辆保养或不可用时段与班次冲突');
@@ -59,5 +61,6 @@ export async function readFleetVehicles(tx: SqlExecutor, appid: string): Promise
   const rows = (await tx.query<{ body: FleetVehicle | string }>(
     "SELECT body FROM cloud_catalog_items WHERE appid=$1 AND kind='vehicles'", [appid],
   )).rows;
-  return rows.map(row => typeof row.body === 'string' ? JSON.parse(row.body) as FleetVehicle : row.body);
+  return rows.map(row => typeof row.body === 'string' ? JSON.parse(row.body) as FleetVehicle : row.body)
+    .filter(v => !v.deletedAt);
 }

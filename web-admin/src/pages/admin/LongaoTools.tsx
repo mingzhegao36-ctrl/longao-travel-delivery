@@ -1,3 +1,4 @@
+import DriverRoster from './DriverRoster';
 import { BadgeCheck, Activity } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLongaoAuth } from '@/hooks/longao-auth-context';
@@ -8,7 +9,6 @@ import { chinaTime } from '@/lib/longao/types';
 
 export default function LongaoTools({ page }: { page: string }) {
   const { api, leave, me } = useLongaoAuth();
-  const [drivers, setDrivers] = useState<{ accountId: string; label: string }[]>([]);
   const [phone, setPhone] = useState('');
   const [invite, setInvite] = useState<{ code: string; expiresAt: string }>();
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -17,7 +17,6 @@ export default function LongaoTools({ page }: { page: string }) {
   const [message, setMessage] = useState<BannerNotice>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (page === 'drivers') void api.request<{ items: typeof drivers }>('/admin/drivers').then(value => setDrivers(value.items)).catch(err => setMessage({ tone: 'error', text: err.message }));
     if (page === 'security') void api.request<{ items: Session[] }>('/admin-auth/sessions').then(value => setSessions(value.items)).catch(err => setMessage({ tone: 'error', text: err.message }));
   }, [api, page]);
   async function run(work: () => Promise<void>) {
@@ -38,9 +37,7 @@ export default function LongaoTools({ page }: { page: string }) {
   return <>
     <BusinessHeading title={title} description={description} />
     {message && <StatusBanner tone={message.tone} className="mb-5">{message.text}</StatusBanner>}
-    {page === 'drivers' && <div className="mb-6"><BusinessTable headings={['已绑定司机 / 所属车队']} empty={!drivers.length ? '暂无具备核销资格的已绑定司机' : undefined}>
-      {drivers.map(driver => <tr key={driver.accountId}><td>{driver.label}</td></tr>)}
-    </BusinessTable></div>}
+    {page === 'drivers' && <DriverRoster />}
     {page === 'drivers' && <div className="grid gap-6 lg:grid-cols-2"><form className={panel + ' space-y-5'} onSubmit={event => { event.preventDefault(); void run(async () => { setInvite(await api.request('/admin/driver-invitations', 'POST', { operatorKind: 'SELF_OPERATED', phone })); setPhone(''); }); }}>
       <h2 className="text-xl font-semibold">邀请司机</h2>
       <p className="rounded-xl bg-primary/5 p-4 text-sm">所属车队：龙奥自营车队</p>

@@ -28,7 +28,7 @@ export async function restoreTickets(store: CloudTicketStore, ctx: MoneyContext,
   const available = tickets.filter(t => t.state !== 'REFUNDED');
   const children = available.filter(t => t.state !== 'REFUND_PENDING' && t.ticketType === 'CHILD_HALF');
   const adults = available.filter(t => t.eligibleCompanion && (t.state !== 'REFUND_PENDING' || revocable.has(t.id)));
-  if (children.length > adults.length * 2) throw new ConflictException('恢复儿童票后缺少可协调的陪同成人');
+  if (children.length && !adults.length) throw new ConflictException('恢复儿童票后缺少可协调的陪同成人');
 }
 
 export async function withdrawLines(

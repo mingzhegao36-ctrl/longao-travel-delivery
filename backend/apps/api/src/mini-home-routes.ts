@@ -1,3 +1,4 @@
+import { loadsMatchStops } from './bus-inventory.js';
 import { tripRoute } from './trip-route-plan.js';
 import { BadRequestException } from '@nestjs/common';
 import type { CloudCatalogService } from './cloud-catalog.service.js';
@@ -26,19 +27,27 @@ export function homeRouteDirectory(catalog: CloudCatalogService) {
         || trip.cancelledAt || trip.suspension || trip.archivedAt) return [];
       const access = cloudRouteBookingAccess(route, activeStops);
       if (access === 'CLOSED' || (summary.bookingAccess === 'PUBLIC' && access !== 'PUBLIC')) return [];
-      let nextDate = '';
+      const intervals: { date: string; keys: string[] }[] = [];
       for (const fare of route.intervalFares ?? []) {
         const offer = sale(route.stationIds, trip.stopTimes, route.intervalFares, fare.fromId, fare.toId, now);
-        if (offer && (!nextDate || offer.boardingDate < nextDate)) nextDate = offer.boardingDate;
+        if (!offer) continue;
+        const start = route.stationIds.indexOf(fare.fromId);
+        const end = route.stationIds.indexOf(fare.toId);
+        const keys = route.stationIds.slice(start, end).map((id, i) => id + ':' + route.stationIds[start + i + 1]);
+        intervals.push({ date: offer.boardingDate, keys });
       }
-      return nextDate ? [{ trip, summary, nextDate }] : [];
+      return intervals.length ? [{ trip, summary, intervals, stops: route.stationIds }] : [];
     });
     // Read occupancy in bounded batches and only for trips inside the current sale window.
     for (let offset = 0; offset < candidates.length; offset += 200) {
       const batch = candidates.slice(offset, offset + 200);
       const used = await readTripOccupancy(tx, appid, batch.map(item => item.trip.id));
-      for (const { trip, summary, nextDate } of batch) {
-        if ((used.get(trip.id) ?? 0) >= trip.capacity) continue;
+      for (const { trip, summary, intervals, stops } of batch) {
+        const loads = used.get(trip.id);
+        if (!loadsMatchStops(stops, loads)) continue;
+        const nextDate = intervals.filter(i => i.keys.every(key => (loads?.get(key) ?? 0) < trip.capacity))
+          .map(i => i.date).sort()[0];
+        if (!nextDate) continue;
         summary.tripCount++;
         if (!summary.nextDate || nextDate < summary.nextDate) summary.nextDate = nextDate;
       }

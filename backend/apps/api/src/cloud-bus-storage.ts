@@ -1,3 +1,4 @@
+import { loadsMatchStops } from './bus-inventory.js';
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { SqlExecutor } from './database.service.js';
 import { travellerKeyConfigured } from './traveller-crypto.js';
@@ -15,28 +16,30 @@ export function cloudRouteBookingAccess(route: Route | undefined, stations: Stat
   return cloudBusConfigured() ? routeBookingAccess(route, stations) : 'CLOSED';
 }
 export async function cloudSegments(tx: SqlExecutor, appid: string, tripId: string, stationIds: string[], capacity: number) {
-  const used = await readTripOccupancy(tx, appid, [tripId]);
-  const occupied = used.get(tripId) ?? 0;
-  return stationIds.slice(0, -1).map((fromId, index) => ({
-    fromId, toId: stationIds[index + 1], capacity, occupied, remaining: Math.max(0, capacity - occupied),
-  }));
+  const loads = (await readTripOccupancy(tx, appid, [tripId])).get(tripId);
+  if (!loadsMatchStops(stationIds, loads)) throw new ServiceUnavailableException('历史占座与班次站序不一致，请核对库存');
+  return stationIds.slice(0, -1).map((fromId, index) => {
+    const toId = stationIds[index + 1];
+    const occupied = loads?.get(fromId + ':' + toId) ?? 0;
+    return { fromId, toId, capacity, occupied, remaining: Math.max(0, capacity - occupied) };
+  });
 }
 
 export async function readTripOccupancy(tx: SqlExecutor, appid: string, tripIds: string[]) {
   const slots = tripIds.map((_, index) => '$' + (index + 2)).join(',');
-  const result = new Map<string, number>();
+  const result = new Map<string, Map<string, number>>();
   if (!slots) return result;
-  const { rows } = await tx.query<{ trip_id: string; used: number }>(
-    `SELECT trip_id,SUM(seats) AS used FROM (
-      SELECT trip_id,order_id,MAX(seats) AS seats FROM cloud_bus_reservations
-      WHERE appid=$1 AND trip_id IN (${slots}) AND state IN ('HELD','SOLD')
-      GROUP BY trip_id,order_id
-    ) reservations GROUP BY trip_id`, [appid, ...tripIds],
+  const { rows } = await tx.query<{ trip_id: string; from_id: string; to_id: string; used: number }>(
+    `SELECT trip_id,from_id,to_id,SUM(seats) AS used FROM cloud_bus_reservations
+     WHERE appid=$1 AND trip_id IN (${slots}) AND state IN ('HELD','SOLD')
+     GROUP BY trip_id,from_id,to_id`, [appid, ...tripIds],
   );
   for (const row of rows) {
     const used = Number(row.used);
     if (!Number.isSafeInteger(used) || used < 0) throw new ServiceUnavailableException('库存数量异常');
-    result.set(row.trip_id, used);
+    const loads = result.get(row.trip_id) ?? new Map<string, number>();
+    loads.set(row.from_id + ':' + row.to_id, used);
+    result.set(row.trip_id, loads);
   }
   return result;
 }
