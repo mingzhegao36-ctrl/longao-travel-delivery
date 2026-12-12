@@ -1,3 +1,4 @@
+import { tradeNumber } from './cloud-order-numbers.js';
 import { rebookingUnavailable } from './rebooking-policy.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -62,7 +63,7 @@ export class CloudBusRebookingService {
         : paid && ['PENDING', 'COORDINATION', 'APPROVED', 'PROCESSING'].includes(refund.state) ? 'REFUND_PENDING' : !closed && target.status === 'SUBMITTED' ? 'AWAITING_PAYMENT' : 'COORDINATION';
     const { ownerId, requestKey, payloadHash, ...body } = r;
     return {
-      ...body, state, targetOrderNo: target.orderNo, targetStatus: target.status,
+      ...body, state, targetOrderNo: tradeNumber(target.id), targetStatus: target.status,
       targetDepartureAt: target.selection.departureAt, refundState: refund.state,
       canCancel: !paid && ['PENDING', 'COORDINATION', 'APPROVED'].includes(refund.state),
       notice: rebookingNotice, mode: 'WECHAT_PAY',

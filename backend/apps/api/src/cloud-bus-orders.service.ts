@@ -1,3 +1,4 @@
+import { paymentNumbers, tradeNumber } from './cloud-order-numbers.js';
 import { attributeOrder } from './bus-partners.js';
 import { tripRoute } from './trip-route-plan.js';
 import {
@@ -143,7 +144,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
         throw new ConflictException('上车站已停售');
       const id = randomUUID(), o: CloudOrder = {
         id,
-        orderNo: 'LA' + id.replaceAll('-', '').toUpperCase(),
+        orderNo: tradeNumber(id),
         ownerId: owner,
         createdAt: new Date(now).toISOString(),
         businessType: 'BUS',
@@ -205,7 +206,14 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
       return cloudOrderView(await closeUnpaidOrder(tx, appid, order, cancel ? 'CANCEL' : 'EXPIRE'));
     }));
   }
-  detail(owner:string,id:string){return this.recover(owner,id);}
+  async detail(owner: string, id: string) {
+    const order = await this.recover(owner, id);
+    if (order.paymentMode !== 'WECHAT_PAY') return order;
+    return this.catalog.read(async (tx, appid) => {
+      const receipts = await paymentNumbers(tx, appid, [order.id]);
+      return { ...order, transactionId: receipts.get(order.id) };
+    });
+  }
   async byRequest(owner: string, key: string, end = false) {
     this.ready();
     const result = async (tx: SqlExecutor, appid: string) => {
@@ -233,6 +241,7 @@ export class CloudBusOrdersService implements OnModuleInit,OnModuleDestroy {
         const o = this.decode(appid, row);
         return {
           ...busOrderSummary(o, o.refundedSeats ?? 0),
+          orderNo: tradeNumber(o.id),
           paymentEnabled: process.env.CLOUD_TICKETING_ENABLED === 'true' && process.env.WECHAT_PAY_ENABLED === 'true',
         };
       });

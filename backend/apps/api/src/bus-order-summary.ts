@@ -1,3 +1,4 @@
+import { tradeNumber } from './cloud-order-numbers.js';
 import { maskedTraveller } from './travellers.service.js';
 import type { BusOrder } from './bus-orders.service.js';
 import type { CloudOrder } from './cloud-bus-order-types.js';
@@ -39,6 +40,7 @@ export function cloudOrderView(order: CloudOrder) {
   const { ownerId, ...rest } = order;
   return {
     ...rest,
+    orderNo: tradeNumber(order.id),
     aftersalesEnabled: process.env.CLOUD_BUS_AFTERSALES_ENABLED === 'true',
     suspension: passengerSuspension(order),
     serverTime: new Date().toISOString(),

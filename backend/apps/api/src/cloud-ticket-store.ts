@@ -1,3 +1,4 @@
+import { tradeNumber } from './cloud-order-numbers.js';
 import { projectPartnerTicket } from './bus-partners.js';
 import { ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -16,14 +17,8 @@ export const CLOUD_TICKET_PREFIX = 'LONGAO:CLOUD:TICKET:1:';
 export function digest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
-export function tradeNumber(id: string) {
-  if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) throw new ConflictException('订单编号无效');
-  return id.replaceAll('-', '');
-}
-export function uuidNumber(value: unknown) {
-  if (typeof value !== 'string' || !/^[a-f0-9]{32}$/.test(value)) throw new ConflictException('商户单号无效');
-  return value.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
-}
+export { tradeNumber, uuidNumber } from './cloud-order-numbers.js';
+
 
 export interface StoredOrderSnapshot {
   owner_id: string;
@@ -156,7 +151,7 @@ export class CloudTicketStore {
   }
   view(order: CloudOrder) {
     const { ownerId, ...rest } = order;
-    return { ...rest, aftersalesEnabled: process.env.CLOUD_BUS_AFTERSALES_ENABLED === 'true', suspension: passengerSuspension(order), paymentEnabled: process.env.WECHAT_PAY_ENABLED === 'true',
+    return { ...rest, orderNo: tradeNumber(order.id), aftersalesEnabled: process.env.CLOUD_BUS_AFTERSALES_ENABLED === 'true', suspension: passengerSuspension(order), paymentEnabled: process.env.WECHAT_PAY_ENABLED === 'true',
       serverTime: new Date().toISOString(), passengers: order.passengers.map(maskedTraveller) };
   }
 }

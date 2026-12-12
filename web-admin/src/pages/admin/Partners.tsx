@@ -36,6 +36,7 @@ interface Ticket {
 interface Order extends Rule {
   order_id: string;
   order_no: string;
+  transactionId?: string;
   partner_name: string | null;
   route_name: string;
   from_name: string;
@@ -174,7 +175,6 @@ export default function Partners() {
   const total = (key: Exclude<keyof Summary, 'partner_id'>) => totals.reduce((n, t) => n + Number(t[key] || 0), 0);
   return <>
     <BusinessHeading title="代理返佣" description="扫码来源仅在本次会话生效。每张票按下单时的规则对账，登记不会发起转账。">
-      <button className={secondaryButton} disabled={busy} onClick={() => void run(load)}>刷新</button>
       <button className={primaryButton} disabled={locked || !data} onClick={() => {
         setEditing(null);
         setRuleKind(Object.keys(data!.ruleKinds)[0]);
@@ -261,7 +261,7 @@ export default function Partners() {
           setPage(1);
           setOrderNo(draft.trim());
         }}>
-          <input className={field} aria-label="订单号" placeholder="完整订单号" maxLength={64}
+          <input className={field} aria-label="订单号" placeholder="完整商户订单号" maxLength={64}
             value={draft} onChange={e => setDraft(e.target.value)} />
           <button className={secondaryButton}>查询</button>
           {orderNo && <button className={actionLinkButton} type="button" onClick={() => {
@@ -300,7 +300,12 @@ export default function Partners() {
         {orders.map(o => <tr key={o.order_id}>
           <td><details>
             <summary className="cursor-pointer text-primary">{time(o.created_ms)}</summary>
-            <p>{o.order_no}</p>
+            <p className="mt-2 text-xs text-on-surface-variant">商户订单号</p>
+            <p className="select-all break-all font-mono">{o.order_no}</p>
+            {o.transactionId && <>
+              <p className="mt-2 text-xs text-on-surface-variant">微信支付交易单号</p>
+              <p className="select-all break-all font-mono">{o.transactionId}</p>
+            </>}
             <p>{o.route_name}</p>
             {o.tickets.map(t => <div key={t.ticket_id} className="mt-2">
               <p>票号 {t.ticket_id} · {t.ticketLabel}</p>

@@ -118,6 +118,13 @@ Component({
         success: () => wx.showToast?.({ title: '订单号已复制', icon: 'success' }),
       });
     },
+    copyTransaction() {
+      const order = this.properties.order as BusOrder;
+      if (order.transactionId) wx.setClipboardData({
+        data: order.transactionId,
+        success: () => wx.showToast?.({ title: '交易单号已复制', icon: 'success' }),
+      });
+    },
     station() {
       const order = this.properties.order as BusOrder;
       wx.navigateTo({ url: '/pages/bus-station-guide/index?id=' + encodeURIComponent(order.selection.routeId)

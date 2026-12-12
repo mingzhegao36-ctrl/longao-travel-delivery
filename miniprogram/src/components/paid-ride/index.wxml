@@ -86,12 +86,19 @@
   </view>
   <view class="card facts">
     <view class="order-number-row">
-      <text>订单号</text>
+      <text>商户订单号</text>
       <view class="number">
         <text class="number-value">{{order.orderNo}}</text>
         <button bindtap="copyNumber" class="btn-compact">
           复制
         </button>
+      </view>
+    </view>
+    <view wx:if="{{order.transactionId}}" class="order-number-row">
+      <text>微信支付交易单号</text>
+      <view class="number">
+        <text class="number-value">{{order.transactionId}}</text>
+        <button bindtap="copyTransaction" class="btn-compact">复制</button>
       </view>
     </view>
     <view>

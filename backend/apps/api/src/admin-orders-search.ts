@@ -1,10 +1,12 @@
 import { fail, text, uuid } from './admin-http.js';
+import { merchantReference } from './cloud-order-numbers.js';
 import type { CloudOrder } from './cloud-bus-order-types.js';
 import type { OrderListReader, OrderListRow } from './cloud-order-list-read-port.js';
 
 function exactOrderId(value: string) {
-  if (/^LA[0-9a-f]{32}$/i.test(value)) {
-    return value.slice(2).toLowerCase().replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+  const merchant = merchantReference(value);
+  if (merchant) {
+    return merchant.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
   }
   if (/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) return value.toLowerCase();
   return undefined;
@@ -12,7 +14,7 @@ function exactOrderId(value: string) {
 
 export function lookupOrderId(input: unknown) {
   const value = text(input);
-  return /^LA/i.test(value) ? exactOrderId(value) ?? fail(400, 'INVALID_REQUEST') : uuid(value);
+  return exactOrderId(value) ?? uuid(value);
 }
 
 export function orderSearchTerm(input: unknown) {

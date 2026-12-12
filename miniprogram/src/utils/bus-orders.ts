@@ -69,6 +69,7 @@ export interface BusOrder {
   closeReason?: string;
   id: string;
   orderNo: string;
+  transactionId?: string;
   createdAt: string;
   status: string;
   paymentStatus: string;

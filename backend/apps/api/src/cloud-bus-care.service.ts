@@ -1,3 +1,4 @@
+import { tradeNumber } from './cloud-order-numbers.js';
 import { ticketRefundableFen } from './cloud-refund-custom.js';
 import { CloudBusIncidentService } from './cloud-bus-incident.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
@@ -119,7 +120,7 @@ export class CloudBusCareService {
             if (exists) continue;
             try {
               const eligible = await this.eligible(ctx, incident.id);
-              candidates.push({ orderId: id, incidentId: incident.id, orderNo: order.orderNo,
+              candidates.push({ orderId: id, incidentId: incident.id, orderNo: tradeNumber(order.id),
                 routeName: order.selection.routeName, remainingFen: eligible.remainingFen });
             } catch (error) {
               if (!(error instanceof ConflictException)) throw error;

@@ -1,3 +1,4 @@
+import { merchantReference, tradeNumber, uuidNumber } from './cloud-order-numbers.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { SqlExecutor } from './database.service.js';
 import { partnerKinds, ruleKinds, type Partner } from './bus-partners.js';
@@ -88,7 +89,11 @@ export async function ledger(tx: SqlExecutor, appid: string, partner: string, pa
   const clauses = ['o.appid=$1'];
   if (partner === 'natural') clauses.push('o.partner_id IS NULL');
   else if (partner) clauses.push('o.partner_id=$' + values.push(partner));
-  if (orderNo.trim()) clauses.push('o.order_no=$' + values.push(orderNo.trim()));
+  if (orderNo.trim()) {
+    const number = merchantReference(orderNo.trim());
+    if (number) clauses.push('o.order_id=$' + values.push(uuidNumber(number)));
+    else clauses.push('o.order_no=$' + values.push(orderNo.trim()));
+  }
   if (status) {
     const scoped = 'SELECT 1 FROM bus_partner_tickets t WHERE t.appid=o.appid AND t.order_id=o.order_id';
     clauses.push(status === '未出票' ? `NOT EXISTS (${scoped})`
@@ -111,6 +116,7 @@ export async function ledger(tx: SqlExecutor, appid: string, partner: string, pa
     partners, partnerKinds, ruleKinds, more, totals, matched, statuses,
     orders: orders.map(o => ({
       ...o,
+      order_no: tradeNumber(o.order_id),
       tickets: tickets.filter(t => t.order_id === o.order_id).map(t => ({
         ...t, ticketLabel: ticketLabels[t.ticket_state], ...balance(t),
       })),

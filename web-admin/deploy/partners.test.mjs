@@ -25,6 +25,7 @@ test('partner lookup, scoped reconciliation, mismatched code and pending recover
     sources: { './use-pending-request': src('use-pending-request.ts') },
   });
   await ui.flush();
+  assert.equal(ui.button('刷新'), undefined);
   assert.ok(ui.button('新增代理').props.disabled);
   ui.button('放弃并解锁').props.onClick();
   await ui.flush();

@@ -1,3 +1,4 @@
+import { paymentNumbers, receiptNumber, tradeNumber } from './cloud-order-numbers.js';
 import { feeReturnView } from './cloud-fee-return-policy.js';
 import { mayApproveFeeReturn } from './cloud-fee-return.js';
 import { orderRefunds } from './cloud-trip-suspension-orders.js';
@@ -31,13 +32,18 @@ export class AdminOrdersService {
 
   private summary(o: CloudOrder) {
     return {
-      id: o.id, orderNo: o.orderNo, businessType: o.businessType, createdAt: o.createdAt,
+      id: o.id, orderNo: tradeNumber(o.id), businessType: o.businessType, createdAt: o.createdAt,
       status: o.status, paymentStatus: o.paymentStatus, inventoryStatus: o.inventoryStatus, paymentReview: o.paymentReview,
       fulfillmentStatus: o.fulfillmentStatus, amountDueFen: o.amountDueFen,
       refundedFen: o.refundedFen || 0, passengerCount: o.passengers.length,
       tripId: o.selection.tripId, routeName: o.selection.routeName,
       departureAt: o.selection.originDepartureAt,
     };
+  }
+
+  private async withReceipts<T extends { id: string }>(appid: string, items: T[]) {
+    const numbers = await paymentNumbers(this.db, appid, items.map(item => item.id));
+    return items.map(item => ({ ...item, transactionId: numbers.get(item.id) }));
   }
 
   async tripChoices(req: AdminRequest, input: unknown) {
@@ -73,14 +79,16 @@ export class AdminOrdersService {
     if (term && !term.id) {
       const result = await scanOrderSnapshots(reader, term, row => this.store.openOrderSnapshot(appid, row.id, row),
         order => this.summary(order));
+      const items = await this.withReceipts(appid, result.items);
       await session(this.db, req);
-      return result;
+      return { ...result, items };
     }
     const rows = await reader.ids();
-    const items = [];
+    const summaries = [];
     for (const row of rows.slice(0, 30)) {
-      items.push(this.summary(await this.store.loadOrder(this.db, appid, row.id)));
+      summaries.push(this.summary(await this.store.loadOrder(this.db, appid, row.id)));
     }
+    const items = await this.withReceipts(appid, summaries);
     await session(this.db, req);
     const nextCursor = rows.length > 30 ? rows[29].id : null;
     return term ? { items, nextCursor, truncated: false } : { items, nextCursor };
@@ -166,6 +174,7 @@ export class AdminOrdersService {
       && !own;
     return {
       ...this.summary(o), tickets, events, rebookings,
+      transactionId: receiptNumber(id, payment),
       paymentState: payment?.state || 'NOT_OPEN',
       canResolvePayment: allowed(p, ['admin.refunds.review'], o.selection.tripId)
         && !own,
@@ -215,7 +224,7 @@ export class AdminOrdersService {
     const items = rows.slice(0, 30).map(row => {
       const order = this.store.openOrderSnapshot(appid, row.order_id, row);
       const refund = this.store.open<CloudRefund>('refund', appid, row.id, row.refund_body);
-      return { ...this.refundView(refund), orderNo: order.orderNo };
+      return { ...this.refundView(refund), orderNo: tradeNumber(order.id) };
     });
     await session(this.db, req);
     return { items, nextCursor: rows.length > 30 ? rows[29].id : null };
@@ -244,7 +253,7 @@ export class AdminOrdersService {
       current, value.order.selection.tripId, Boolean(reviewer),
     );
     return {
-      refund: { ...this.refundView(r), orderNo: value.order.orderNo },
+      refund: { ...this.refundView(r), orderNo: tradeNumber(value.order.id) },
       feeReturn: !own && mayApproveFeeReturn(current, value.order.selection.tripId) ? feeReturnView(r, related) : undefined,
       originalPaidFen: (await this.store.payment(value.ctx))?.amountFen || 0,
       succeededFen: related.filter(item => item.state === 'SUCCEEDED').reduce((sum, item) => sum + item.amountFen, 0),

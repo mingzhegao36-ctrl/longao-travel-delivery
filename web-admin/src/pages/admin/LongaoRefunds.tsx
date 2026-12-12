@@ -147,9 +147,9 @@ export default function LongaoRefunds() {
         : <Link to="/admin/refunds" className={actionLinkButton}>查看全部退款</Link>}
     </div>}</div>
     {message && !detail && <StatusBanner tone="error" className="mb-4">{message}</StatusBanner>}
-    <BusinessTable headings={['订单号', '退款类型', '申请金额', '手续费', '状态', '操作']} empty={!rows.length ? busy ? '正在读取…' : '暂无退款申请' : undefined}>
+    <BusinessTable headings={['商户订单号', '退款类型', '申请金额', '手续费', '状态', '操作']} empty={!rows.length ? busy ? '正在读取…' : '暂无退款申请' : undefined}>
       {rows.map(row => <tr key={row.id} className="whitespace-nowrap">
-        <td className="font-mono font-semibold">{row.orderNo || row.orderId}</td>
+        <td className="font-mono font-semibold">{row.orderNo || '—'}</td>
         <td><StatusBadge tone={row.feePolicy === 'ADMIN_FULL' ? 'ok' : row.feePolicy === 'ADMIN_CUSTOM' ? 'info' : 'neutral'}>
           {adminRefundLabel(row.feePolicy) || refundKindLabel(row.kind)}
         </StatusBadge></td>
@@ -161,7 +161,7 @@ export default function LongaoRefunds() {
     </BusinessTable>
     {next && <button className={secondaryButton + ' mt-5'} disabled={busy || uncertain} onClick={() => void load(next)}>加载更多</button>}
     {detail && <BusinessModal title={detail.refund.kind === 'ADMIN_FEE_RETURN' ? '手续费补退单' : '退款申请'} close={() => { if (!busy && !pendingAction.current && !uncertain) { setDetail(undefined); setConfirmation(undefined); } }}>
-      <p>{detail.refund.orderNo || detail.refund.orderId} · {status(detail.refund.state)}</p>
+      <p>{detail.refund.orderNo || '—'} · {status(detail.refund.state)}</p>
       <div className="grid gap-4 sm:grid-cols-3">{[['原付款', detail.originalPaidFen], ['本次退款', detail.refund.amountFen], ['已退金额', detail.succeededFen]].map(([label, amount]) => <div key={label} className={panel}><p className="text-sm text-on-surface-variant">{label}</p><p className="mt-3 text-2xl font-semibold tabular-nums">{money(Number(amount))}</p></div>)}</div>
       {adminRefundLabel(detail.refund.feePolicy) && <p className="rounded-xl bg-primary/10 p-4 font-semibold text-primary">{adminRefundLabel(detail.refund.feePolicy)} · {detail.refund.lines.length} 张 · 手续费 {money(detail.refund.feeFen)}</p>}
       <p>申请原因：{detail.refund.reason}</p><p className="text-sm text-on-surface-variant">{chinaTime(detail.refund.createdAt)} · 版本 {detail.refund.version}</p>

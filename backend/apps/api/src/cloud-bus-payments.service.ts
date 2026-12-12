@@ -1,4 +1,5 @@
 import { ConflictException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { receiptNumber } from './cloud-order-numbers.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Principal } from './access.js';
 import { CloudTicketStore, tradeNumber } from './cloud-ticket-store.js';
@@ -85,7 +86,7 @@ export class CloudBusPaymentsService {
       const payment = await this.store.payment(ctx);
       const ready = this.resumable(ctx, payment);
       return {
-        order: { ...this.store.view(ctx.order), paymentResumable: ready },
+        order: { ...this.store.view(ctx.order), transactionId: receiptNumber(id, payment), paymentResumable: ready },
         parameters: ready ? payment!.parameters : null,
       };
     });
@@ -97,10 +98,14 @@ export class CloudBusPaymentsService {
       && Date.now() < Date.parse(ctx.order.reservation.paymentDeadline);
   }
   private async currentView(id: string, owner: string) {
-    return this.store.readOrder(id, owner, async ctx => ({
-      ...this.store.view(ctx.order),
-      paymentResumable: this.resumable(ctx, await this.store.payment(ctx)),
-    }));
+    return this.store.readOrder(id, owner, async ctx => {
+      const payment = await this.store.payment(ctx);
+      return {
+        ...this.store.view(ctx.order),
+        transactionId: receiptNumber(id, payment),
+        paymentResumable: this.resumable(ctx, payment),
+      };
+    });
   }
   async accept(ctx: MoneyContext, raw: unknown) {
     const p = await this.store.payment(ctx);

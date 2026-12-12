@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Header, Post, Query, Req, UseFilters } from '@nestjs/common';
+import { paymentNumbers } from './cloud-order-numbers.js';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService, type SqlExecutor } from './database.service.js';
 import { AdminBusinessErrors } from './admin-business-errors.js';
@@ -26,8 +27,12 @@ export class AdminPartnersController {
     @Query('status') status = '', @Query('orderNo') orderNo = '') {
     await this.actor(req);
     const data = await this.db.transaction(tx => ledger(tx, config().appid, partner, Number(page), status, orderNo), true);
+    const receipts = await paymentNumbers(this.db, config().appid, data.orders.map(o => o.order_id));
     await this.actor(req);
-    return data;
+    return {
+      ...data,
+      orders: data.orders.map(o => ({ ...o, transactionId: receipts.get(o.order_id) })),
+    };
   }
 
   @Post('code')

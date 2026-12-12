@@ -115,9 +115,12 @@ export default function LongaoOrders() {
         disabled={busy || !(filters.keyword || filters.state || filters.date || query.keyword || query.state || query.date || linkedId)}>重置</button>
     </form>
     {error && <StatusBanner tone="error" className="mb-4">{error}</StatusBanner>}
-    <BusinessTable headings={['订单号', '线路 / 发车', '人数', '票款', '订单 / 支付', '操作']} empty={!rows.length ? busy ? '正在读取…' : truncated ? '本次扫描范围内暂无匹配订单' : '暂无匹配订单' : undefined}>
+    <BusinessTable headings={['商户订单号 / 微信支付交易单号', '线路 / 发车', '人数', '票款', '订单 / 支付', '操作']} empty={!rows.length ? busy ? '正在读取…' : truncated ? '本次扫描范围内暂无匹配订单' : '暂无匹配订单' : undefined}>
       {rows.map(row => <tr key={row.id} className="whitespace-nowrap">
-        <td className="font-mono font-semibold">{row.orderNo}</td>
+        <td className="font-mono text-sm">
+          <p className="font-semibold select-all">{row.orderNo}</p>
+          {row.transactionId && <p className="mt-1 select-all text-on-surface-variant">{row.transactionId}</p>}
+        </td>
         <td>{row.routeName}<small className="mt-1 block tabular-nums text-on-surface-variant">{chinaTime(row.departureAt)}</small></td>
         <td className="tabular-nums">{row.passengerCount}</td>
         <td className="font-semibold tabular-nums">{money(row.amountDueFen)}
@@ -137,11 +140,20 @@ export default function LongaoOrders() {
     </p>}
     {next && <button className={secondaryButton + ' mt-5'} disabled={busy} onClick={() => void load(next)}>加载更多</button>}
     {detail && <BusinessModal title="订单详情" close={() => { detailEpoch.current++; setDetail(undefined); setBusy(false); }}>
-      <div className="grid gap-4 sm:grid-cols-2"><div className={panel}><p className="text-sm text-on-surface-variant">订单号</p><p className="mt-2 font-semibold">{detail.orderNo}</p></div><div className={panel}><p className="text-sm text-on-surface-variant">票款 / 已退款</p><p className="mt-2 text-xl">{money(detail.amountDueFen)} / {money(detail.refundedFen)}</p></div></div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className={panel}>
+          <p className="text-sm text-on-surface-variant">商户订单号</p>
+          <p className="mt-1 select-all break-all font-mono">{detail.orderNo}</p>
+          {detail.transactionId && <>
+            <p className="mt-3 text-sm text-on-surface-variant">微信支付交易单号</p>
+            <p className="mt-1 select-all break-all font-mono">{detail.transactionId}</p>
+          </>}
+        </div>
+        <div className={panel}><p className="text-sm text-on-surface-variant">票款 / 已退款</p><p className="mt-2 text-xl">{money(detail.amountDueFen)} / {money(detail.refundedFen)}</p></div></div>
       <p>{detail.routeName} · {chinaTime(detail.departureAt)}</p><p>订单：{status(detail.status)} · 支付：{status(detail.paymentState)} · 库存：{status(detail.inventoryStatus)}</p>
       <p>联系人：{detail.contact.nameMasked} · {detail.contact.phoneMasked}</p>
       <BusinessTable headings={['乘车人', '票券状态', '票价']} empty={!detail.tickets.length ? '暂无已出票票券' : undefined}>{detail.tickets.map(ticket => <tr key={ticket.id}><td>{ticket.nameMasked}</td><td><StatusBadge state={ticket.state}>{status(ticket.state)}</StatusBadge></td><td className="whitespace-nowrap tabular-nums">{money(ticket.unitFareFen)}</td></tr>)}</BusinessTable>
-      {detail.paymentReceipt && <p>到账：{money(detail.paymentReceipt.amountFen)} · {chinaTime(detail.paymentReceipt.paidAt)} · 流水尾号 {detail.paymentReceipt.transactionTail}</p>}
+      {detail.paymentReceipt && <p>到账：{money(detail.paymentReceipt.amountFen)} · {chinaTime(detail.paymentReceipt.paidAt)}{!detail.transactionId && ' · 微信支付交易单号尾号 ' + detail.paymentReceipt.transactionTail}</p>}
       {detail.rebookings?.map(item => <p key={item.refundId}>改签：{item.source.orderNo} → {item.target.orderNo} · {status(item.refundState)}</p>)}
       <details><summary className="cursor-pointer text-primary">操作记录</summary>{detail.events.map((event, index) => <p key={index} className="mt-2 text-sm">{chinaTime(event.created_at)} · {orderEventLabel(event.action)}</p>)}</details>
       <Link className={secondaryButton + ' inline-flex items-center justify-center'} to={'/admin/refunds?order=' + encodeURIComponent(detail.id)}>查看该订单退款</Link>

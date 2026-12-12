@@ -1,3 +1,4 @@
+import { tradeNumber } from './cloud-order-numbers.js';
 import type { Principal } from './access.js';
 import { scopeSql } from './admin-business-policy.js';
 import type { CloudOrder } from './cloud-bus-order-types.js';
@@ -36,7 +37,7 @@ export async function readOrderOverviewTotals(
 
 export function orderView(order: CloudOrder) {
   return {
-    id: order.id, orderNo: order.orderNo, routeName: order.selection.routeName,
+    id: order.id, orderNo: tradeNumber(order.id), routeName: order.selection.routeName,
     departureAt: order.selection.originDepartureAt, passengerCount: order.passengers.length,
     amountDueFen: order.amountDueFen, refundedFen: order.refundedFen || 0,
     status: order.status, paymentStatus: order.paymentStatus, createdAt: order.createdAt,

@@ -40,8 +40,8 @@ export function filters(query: unknown) {
   const q = input.q === undefined ? '' : cleanText(input.q, 80).toLowerCase();
   const cursor = input.cursor === undefined ? '' : uuid(input.cursor).toLowerCase();
   const id = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(q) ? q : '';
-  const orderId = /^la[a-f0-9]{32}$/.test(q)
-    ? q.slice(2).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : '';
+  const orderId = /^(?:la)?[a-f0-9]{32}$/.test(q)
+    ? q.slice(-32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') : '';
   return { q, cursor, id, orderId, status, phoneBound, role };
 }
 

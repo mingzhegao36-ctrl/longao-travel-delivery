@@ -74,6 +74,7 @@ export interface Ticket {
 export interface Order {
   id: string;
   orderNo: string;
+  transactionId?: string;
   createdAt: string;
   routeName: string;
   tripId: string;

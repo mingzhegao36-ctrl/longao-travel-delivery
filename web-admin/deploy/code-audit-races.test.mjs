@@ -60,7 +60,7 @@ test('refund list ignores old query results, actions cannot double-submit or wri
     if (method === 'POST') { posts++; return action.promise; }
     if (path.includes('?')) {
       if (deferList && path.includes('orderId=o1')) return old.promise;
-      return { items: [{ ...refund.refund, orderId: path.includes('o2') ? 'new-order' : 'old-order' }] };
+      return { items: [{ ...refund.refund, orderNo: path.includes('o2') ? 'new-order' : 'old-order' }] };
     }
     return structuredClone(refund);
   } };
@@ -71,7 +71,7 @@ test('refund list ignores old query results, actions cannot double-submit or wri
   ui.button('刷新列表').props.onClick();
   context.query = 'order=o2';
   await ui.flush();
-  old.resolve({ items: [{ ...refund.refund, orderId: 'stale-order' }] });
+  old.resolve({ items: [{ ...refund.refund, orderNo: 'stale-order' }] });
   await ui.flush();
   assert.match(ui.text(ui.render()), /new-order/);
   assert.doesNotMatch(ui.text(ui.render()), /stale-order/);
